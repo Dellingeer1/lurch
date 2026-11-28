@@ -11,6 +11,7 @@ Lanzador personal para macOS (reemplazo del buscador de Alfred). La especificaci
 - Compilar: `swift build` (debe quedar con **0 warnings**).
 - Pruebas: `swift run CoreChecks` (sale con código ≠ 0 si algo falla).
 - App: `./scripts/build.sh` arma `build/Spotlight Light.app`; `./scripts/build.sh --run` además cierra la instancia anterior y la abre.
+- Instalar para uso diario: `./scripts/install.sh` (en `~/Applications`, con firma estable y apertura al iniciar sesión). Desinstalar: `./scripts/uninstall.sh [--purge]`.
 - Mostrar el panel sin atajo (útil para probar): `open "build/Spotlight Light.app" --args --show`.
 - Logs: `/usr/bin/log stream --info --predicate 'subsystem == "local.spotlight-light"'`. Usa la ruta completa: en zsh, `log` es un comando interno y no hace nada. Los mensajes `info` no se guardan en disco, así que `log show` no los encuentra; usa `log stream` mientras lanzas la app.
 

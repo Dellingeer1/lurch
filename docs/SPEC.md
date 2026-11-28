@@ -216,9 +216,11 @@ Con el mouse: clic selecciona, doble clic abre.
 
 1. ✅ **Esqueleto:** Package, Info.plist, build.sh, ciclo de vida (sección 3), atajo y panel. En Core, `TextNormalizer` con sus checks.
 2. ✅ **Búsqueda completa:** `AppCatalog`, `SpotlightQuery`, `Ranker`, lista de resultados, teclado (sección 7), debounce y generaciones.
-3. **Aciertos y velocidad** (motor). Archivos: `SpotlightLightCore/*`, `CoreChecks`, `SearchController.swift` y `AppDelegate.swift`. Incluye las secciones 5.4 (menos la caché de íconos), 5.5, 6 y 6.1.
-4. **Aspecto y animaciones de Spotlight** (interfaz). Archivos: `SearchPanel.swift`, `SearchViewController.swift`, `ResultRowView.swift`, `Theme.swift` y los nuevos de interfaz (p. ej. `IconCache.swift`). Incluye la sección 4 (diseño, autocompletado, animaciones), la caché de íconos de 5.4 y la tecla Tab/→ de la sección 7.
-5. **Instalación:** abrir al iniciar sesión con `SMAppService.mainApp` y `scripts/install.sh`, que copia la app a `~/Applications`.
+3. (detalle histórico) **Aciertos y velocidad** (motor). Archivos: `SpotlightLightCore/*`, `CoreChecks`, `SearchController.swift` y `AppDelegate.swift`. Incluye las secciones 5.4 (menos la caché de íconos), 5.5, 6 y 6.1.
+4. (detalle histórico) **Aspecto y animaciones de Spotlight** (interfaz). Archivos: `SearchPanel.swift`, `SearchViewController.swift`, `ResultRowView.swift`, `Theme.swift` y los nuevos de interfaz (p. ej. `IconCache.swift`). Incluye la sección 4 (diseño, autocompletado, animaciones), la caché de íconos de 5.4 y la tecla Tab/→ de la sección 7.
+3. ✅ **Aciertos y velocidad** (incluye 3.1).
+4. ✅ **Aspecto y animaciones de Spotlight** (incluye 4.1 y 4.2).
+5. **Instalación y uso diario:** sección 10.
 
 Estado: la fase 3 está hecha. Faltan tres correcciones del motor (fase 3.1): importar `filecache` de Alfred (6.1), las excepciones de la penalización por `Library` (6) y la política de carga de elementos conocidos (5.5).
 
@@ -237,3 +239,29 @@ Las fases 3 y 4 pueden hacerse en paralelo **solo si cada una toca únicamente s
 - Aparición del panel (del atajo al primer frame visible): menos de 50 ms.
 - Memoria en reposo: menos de 40 MB.
 - CPU en reposo: 0 %. Sin timers ni sondeos.
+
+## 10. Instalación y uso diario (fase 5)
+
+### 10.1 Abrir apps sin "modificarlas"
+Al abrir una app con `NSWorkspace.shared.open(url)`, macOS (LaunchServices, dentro de **nuestro** proceso) intenta anotar la fecha de último uso dentro del `.app`. La protección "Gestión de apps" (`kTCCServiceSystemPolicyAppBundles`, desde macOS 13) lo cuenta como modificar otra app: lo bloquea y avisa con "se impidió que Spotlight Light modificara apps". Lo confirmamos en el log del sistema: el cliente era `local.spotlight-light`.
+- Las **apps** (`.app`) se abren con `NSWorkspace.shared.openApplication(at:configuration:)` y `NSWorkspace.OpenConfiguration` con `addsToRecentItems = false`. Los archivos y carpetas siguen con `open` normal, porque no están protegidos.
+- **No hacer experimentos que copien o lancen apps** (el 2026-11-28, uno así dejó la Calculadora del usuario sin abrir durante un rato). Si `addsToRecentItems = false` alcanza, lo comprueba el usuario usando la app. Si el aviso sigue apareciendo, lo resuelve el permiso de "Gestión de apps" con la firma estable de 10.2.
+
+### 10.2 Firma estable
+Con la firma ad-hoc (`codesign --sign -`) cada compilación cambia la firma, y macOS ata los permisos (p. ej. "Gestión de apps") a la firma, así que se pierden en cada compilación.
+- `scripts/install.sh` firma con la identidad **`Spotlight Light Local`** (certificado autofirmado de firma de código, que el usuario crea una vez en Acceso a Llaveros). Si `codesign --sign "Spotlight Light Local"` falla porque la identidad no existe, usa ad-hoc y avisa cómo crear el certificado. **No usar el comando `security`**: basta con intentar `codesign` y mirar el código de salida.
+- `scripts/build.sh` (desarrollo) sigue con ad-hoc.
+
+### 10.3 `scripts/install.sh`
+1. `swift build -c release` y arma el bundle, igual que `build.sh`; reutilizar su lógica sin duplicarla, por ejemplo con una función o un argumento.
+2. Cierra cualquier instancia (`pkill -f "Spotlight Light.app/Contents/MacOS/SpotlightLight"`, de cualquier ruta).
+3. Reemplaza `~/Applications/Spotlight Light.app` y lo firma (10.2).
+4. Lo abre con `open "$HOME/Applications/Spotlight Light.app"`.
+5. Imprime qué firma usó y si quedó registrado para abrir al iniciar sesión.
+
+### 10.4 Abrir al iniciar sesión
+- `SMAppService.mainApp.register()` al arrancar, **solo si la app corre desde `~/Applications` o `/Applications`**, nunca desde `build/`. Si ya está registrada, no hace nada. Registrar en el log el estado (`SMAppService.mainApp.status`).
+- Argumento `--unregister-login-item`: llama a `unregister()`, registra el resultado y termina sin mostrar nada.
+
+### 10.5 `scripts/uninstall.sh`
+Cierra la app, ejecuta la instalada con `--unregister-login-item` y borra `~/Applications/Spotlight Light.app`. **Conserva** `~/Library/Application Support/spotlight-light/` salvo que se pase `--purge`.

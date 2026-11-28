@@ -1,14 +1,16 @@
 import AppKit
 import os
+import ServiceManagement
 import SpotlightLightCore
 
-/// Coordina el ciclo de vida de la app, el atajo global, la búsqueda y la visibilidad del panel.
+/// Coordina el ciclo de vida de la app, el atajo global, la búsqueda, el login item y la visibilidad del panel.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let logger = Logger(subsystem: "local.spotlight-light", category: "app")
 
     private let showOnLaunch: Bool
     private let debugMode: Bool
+    private let unregisterLoginItem: Bool
     private let launchQuery: String?
 
     private var hotKey: HotKey?
@@ -30,11 +32,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let arguments = CommandLine.arguments
         self.showOnLaunch = arguments.contains("--show")
         self.debugMode = arguments.contains("--debug")
+        self.unregisterLoginItem = arguments.contains("--unregister-login-item")
         self.launchQuery = Self.parseQueryArgument(from: arguments)
         super.init()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if unregisterLoginItem {
+            handleUnregisterLoginItem()
+            NSApp.terminate(nil)
+            return
+        }
+
         if hasAnotherRunningInstance() {
             logger.info("Ya existe otra instancia de Spotlight Light en ejecución; cerrando duplicado")
             NSApp.terminate(nil)
@@ -44,6 +53,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if debugMode {
             logger.info("Modo --debug activo")
         }
+
+        registerLoginItemIfEligible()
 
         configureBindings()
         searchController.startUpImportAndKnownItems()
@@ -167,7 +178,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func openCandidate(_ candidate: SearchCandidate) {
         searchController.recordSelection(for: candidate)
         hidePanel()
-        NSWorkspace.shared.open(URL(fileURLWithPath: candidate.path))
+        let url = URL(fileURLWithPath: candidate.path)
+        if candidate.isApp || url.pathExtension.lowercased() == "app" {
+            // Abrir apps con openApplication y addsToRecentItems=false (sección 10.1).
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.addsToRecentItems = false
+            NSWorkspace.shared.openApplication(at: url, configuration: configuration) { [logger] _, error in
+                if let error {
+                    logger.error(
+                        "No se pudo abrir la app \(url.path, privacy: .public): \(error.localizedDescription, privacy: .public)"
+                    )
+                }
+            }
+        } else {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     private func revealCandidateInFinder(_ candidate: SearchCandidate) {
@@ -187,6 +212,80 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func quitApp() {
         logger.info("Cerrando Spotlight Light por ⌘Q")
         NSApp.terminate(nil)
+    }
+
+    // MARK: - Inicio al iniciar sesión (sección 10.4)
+
+    private func registerLoginItemIfEligible() {
+        let bundlePath = Bundle.main.bundleURL.standardizedFileURL.path
+        let service = SMAppService.mainApp
+        let initialStatus = Self.describeLoginItemStatus(service.status)
+
+        guard Self.isEligibleForLoginItem(bundlePath: bundlePath) else {
+            logger.info(
+                "Login item no registrado: la app no corre desde ~/Applications ni /Applications (ruta: \(bundlePath, privacy: .public), estado: \(initialStatus, privacy: .public))"
+            )
+            return
+        }
+
+        if service.status == .enabled {
+            logger.info("Login item ya registrado (estado: \(initialStatus, privacy: .public))")
+            return
+        }
+
+        do {
+            try service.register()
+            let updatedStatus = Self.describeLoginItemStatus(service.status)
+            logger.info("Login item registrado correctamente (estado: \(updatedStatus, privacy: .public))")
+        } catch {
+            let currentStatus = Self.describeLoginItemStatus(service.status)
+            logger.error(
+                "Error al registrar login item (estado: \(currentStatus, privacy: .public)): \(error.localizedDescription, privacy: .public)"
+            )
+        }
+    }
+
+    private func handleUnregisterLoginItem() {
+        let service = SMAppService.mainApp
+        let beforeStatus = Self.describeLoginItemStatus(service.status)
+        do {
+            try service.unregister()
+            let afterStatus = Self.describeLoginItemStatus(service.status)
+            logger.info(
+                "Login item desregistrado (--unregister-login-item): antes=\(beforeStatus, privacy: .public), después=\(afterStatus, privacy: .public)"
+            )
+        } catch {
+            let afterStatus = Self.describeLoginItemStatus(service.status)
+            logger.error(
+                "Error al desregistrar login item (--unregister-login-item, antes=\(beforeStatus, privacy: .public), después=\(afterStatus, privacy: .public)): \(error.localizedDescription, privacy: .public)"
+            )
+        }
+    }
+
+    private static func isEligibleForLoginItem(
+        bundlePath: String,
+        homeDirectory: String = NSHomeDirectory()
+    ) -> Bool {
+        guard bundlePath.lowercased().hasSuffix(".app") else { return false }
+        let userAppsPrefix = URL(fileURLWithPath: homeDirectory, isDirectory: true)
+            .appendingPathComponent("Applications")
+            .standardizedFileURL.path + "/"
+        return bundlePath.hasPrefix("/Applications/") || bundlePath.hasPrefix(userAppsPrefix)
+    }
+
+    private static func describeLoginItemStatus(_ status: SMAppService.Status) -> String {
+        switch status {
+        case .notRegistered:
+            return "notRegistered"
+        case .enabled:
+            return "enabled"
+        case .requiresApproval:
+            return "requiresApproval"
+        case .notFound:
+            return "notFound"
+        @unknown default:
+            return "unknown(\(status.rawValue))"
+        }
     }
 
     private func hasAnotherRunningInstance() -> Bool {
