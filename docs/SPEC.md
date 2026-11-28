@@ -48,6 +48,8 @@ Los nombres de archivo son orientativos; lo importante es la separación Core / 
 - **Argumentos de lanzamiento:**
   - `--show`: muestra el panel al arrancar. En este modo, si el atajo no se puede registrar, solo se registra en el log (sin alerta), para poder probar la interfaz aunque Alfred tenga ⌘Space.
   - `--debug`: registra en el log los tiempos de cada etapa de búsqueda.
+  - `--query <texto>`: junto con `--show`, rellena el campo y lanza la búsqueda al mostrar el panel (para probar y sacar capturas).
+  - `--unregister-login-item`: quita la app del inicio de sesión y termina (ver 10.4).
 - **Fallo al registrar ⌘Space** (sin `--show`): log de error + `NSAlert` en español ("⌘Space está ocupado por otra app, probablemente Alfred. Quítaselo en Alfred → Preferencias → General → Alfred Hotkey y vuelve a abrir Spotlight Light") y luego termina.
 - Logs con `os.Logger`, subsystem `local.spotlight-light`.
 - **⌘Q** con el panel abierto cierra la app (no hay menú; hay que manejarlo a mano).
