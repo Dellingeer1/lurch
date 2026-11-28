@@ -1,16 +1,23 @@
 import AppKit
+import QuartzCore
 import SpotlightLightCore
 
-/// Fila individual de resultado con el tema claro fijo y estilo de selección (sección 4).
+/// Fila individual de resultado estilo Spotlight de macOS 26 (sección 4).
+/// La selección se pinta con un único fondo deslizante detrás de las filas, no por fila.
 @MainActor
 final class ResultRowView: NSView {
     static let reuseIdentifier = NSUserInterfaceItemIdentifier("ResultRowView")
 
-    private let selectionBackgroundView = NSView()
+    private(set) var currentPath: String?
+    private(set) var currentIndex: Int = -1
+
     private let iconView = NSImageView()
     private let titleField = NSTextField(labelWithString: "")
     private let subtitleField = NSTextField(labelWithString: "")
     private let shortcutField = NSTextField(labelWithString: "")
+
+    private var titleCenteredConstraint: NSLayoutConstraint?
+    private var titleTopConstraint: NSLayoutConstraint?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -21,46 +28,59 @@ final class ResultRowView: NSView {
         fatalError("init(coder:) no está soportado")
     }
 
-    /// Configura ícono, textos y estado de selección para una fila visible.
+    /// Configura ícono (desde `IconCache`), título, subtítulo (solo archivos/carpetas) y atajo discreto.
     func configure(
         candidate: SearchCandidate,
         index: Int,
-        isSelected: Bool,
         homeDirectory: String
     ) {
-        let icon = NSWorkspace.shared.icon(forFile: candidate.path)
-        icon.size = NSSize(width: Theme.rowIconSize, height: Theme.rowIconSize)
-        iconView.image = icon
+        if currentPath != candidate.path {
+            currentPath = candidate.path
 
-        titleField.stringValue = candidate.name
-        subtitleField.stringValue = abbreviatePath(candidate.path, homeDirectory: homeDirectory)
-        updateSelection(isSelected: isSelected, index: index)
+            let icon = IconCache.shared.icon(forPath: candidate.path)
+            iconView.image = icon
+
+            titleField.stringValue = candidate.name
+
+            if candidate.isApp {
+                subtitleField.isHidden = true
+                subtitleField.stringValue = ""
+                titleTopConstraint?.isActive = false
+                titleCenteredConstraint?.isActive = true
+            } else {
+                subtitleField.isHidden = false
+                subtitleField.stringValue = abbreviatePath(candidate.path, homeDirectory: homeDirectory)
+                titleCenteredConstraint?.isActive = false
+                titleTopConstraint?.isActive = true
+            }
+        }
+
+        updateShortcut(index: index)
     }
 
-    /// Actualiza únicamente el estilo de selección y el texto del atajo sin recargar el ícono.
-    func updateSelection(isSelected: Bool, index: Int) {
-        selectionBackgroundView.isHidden = !isSelected
+    /// Actualiza únicamente el atajo `⌘1`…`⌘9` si cambió la posición de la fila.
+    func updateShortcut(index: Int) {
+        guard currentIndex != index else { return }
+        currentIndex = index
+        shortcutField.stringValue = index < 9 ? "⌘\(index + 1)" : ""
+    }
 
-        if isSelected {
-            shortcutField.stringValue = "↩"
-            titleField.textColor = Theme.selectedRowTextColor
-            subtitleField.textColor = Theme.selectedRowTextColor
-            shortcutField.textColor = Theme.selectedRowTextColor
-        } else {
-            shortcutField.stringValue = index < 9 ? "⌘\(index + 1)" : ""
-            titleField.textColor = Theme.rowTitleColor
-            subtitleField.textColor = Theme.rowSubtitleColor
-            shortcutField.textColor = Theme.rowShortcutColor
+    /// Fade-in de 100 ms para filas recién aparecidas en la lista (sección 4).
+    func playFadeIn() {
+        guard Theme.animationsEnabled else {
+            alphaValue = 1.0
+            return
+        }
+        alphaValue = 0.0
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Theme.rowFadeInDuration
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            self.animator().alphaValue = 1.0
         }
     }
 
     private func setupViews() {
-        selectionBackgroundView.translatesAutoresizingMaskIntoConstraints = false
-        selectionBackgroundView.wantsLayer = true
-        selectionBackgroundView.layer?.backgroundColor = Theme.selectedRowBackgroundColor.cgColor
-        selectionBackgroundView.layer?.cornerRadius = Theme.selectedRowCornerRadius
-        selectionBackgroundView.layer?.masksToBounds = true
-        selectionBackgroundView.isHidden = true
+        wantsLayer = true
 
         iconView.translatesAutoresizingMaskIntoConstraints = false
         iconView.imageScaling = .scaleProportionallyUpOrDown
@@ -87,18 +107,17 @@ final class ResultRowView: NSView {
         shortcutField.setContentHuggingPriority(.required, for: .horizontal)
         shortcutField.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        addSubview(selectionBackgroundView)
         addSubview(iconView)
         addSubview(titleField)
         addSubview(subtitleField)
         addSubview(shortcutField)
 
-        NSLayoutConstraint.activate([
-            selectionBackgroundView.topAnchor.constraint(equalTo: topAnchor),
-            selectionBackgroundView.bottomAnchor.constraint(equalTo: bottomAnchor),
-            selectionBackgroundView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            selectionBackgroundView.trailingAnchor.constraint(equalTo: trailingAnchor),
+        let centered = titleField.centerYAnchor.constraint(equalTo: centerYAnchor)
+        let top = titleField.topAnchor.constraint(equalTo: topAnchor, constant: 9)
+        titleCenteredConstraint = centered
+        titleTopConstraint = top
 
+        NSLayoutConstraint.activate([
             iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Theme.rowIconLeading),
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
             iconView.widthAnchor.constraint(equalToConstant: Theme.rowIconSize),
@@ -112,14 +131,14 @@ final class ResultRowView: NSView {
                 lessThanOrEqualTo: shortcutField.leadingAnchor,
                 constant: -Theme.rowTextShortcutSpacing
             ),
-            titleField.topAnchor.constraint(equalTo: topAnchor, constant: 4),
+            top,
 
             subtitleField.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Theme.rowTextLeading),
             subtitleField.trailingAnchor.constraint(
                 lessThanOrEqualTo: shortcutField.leadingAnchor,
                 constant: -Theme.rowTextShortcutSpacing
             ),
-            subtitleField.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
+            subtitleField.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -9),
         ])
     }
 

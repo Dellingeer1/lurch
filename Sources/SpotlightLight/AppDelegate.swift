@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return panel
     }()
     private var globalClickMonitor: Any?
+    private var lastPanelShowTime: CFAbsoluteTime = 0
 
     override init() {
         let arguments = CommandLine.arguments
@@ -45,7 +46,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
 
         configureBindings()
-        searchController.refreshAppCatalog()
+        searchController.startUpImportAndKnownItems()
+        if !showOnLaunch {
+            searchController.refreshAppCatalog()
+        }
 
         let hotKey = HotKey { [weak self] in
             self?.togglePanel()
@@ -80,12 +84,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
-        hidePanel()
+        // Ignorar resignKey espurio emitido por macOS al asentarse el arranque LSUIElement.
+        guard CFAbsoluteTimeGetCurrent() - lastPanelShowTime >= 0.25 else { return }
+        hidePanel(reason: "windowDidResignKey")
     }
 
     func togglePanel() {
         if panel.isVisible {
-            hidePanel()
+            hidePanel(reason: "toggle")
         } else {
             showPanel()
         }
@@ -99,6 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel.positionOnActiveScreen(height: Theme.panelHeight(forResultCount: 0))
         // Panel non-activating: se muestra sobre cualquier espacio y toma el foco de teclado
         // sin activar la app, para devolver el foco automáticamente a la app anterior al ocultarse.
+        lastPanelShowTime = CFAbsoluteTimeGetCurrent()
         panel.orderFrontRegardless()
         panel.makeKeyAndOrderFront(nil)
         searchViewController.focusSearchField()
@@ -113,17 +120,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    func hidePanel() {
+    func hidePanel(reason: String = "manual") {
         removeGlobalClickMonitor()
         searchController.cancelSearch()
+        searchViewController.cancelPendingTasks()
         guard panel.isVisible else { return }
+        if debugMode {
+            logger.info("Panel ocultado (\(reason, privacy: .public))")
+        }
         panel.makeFirstResponder(nil)
         panel.orderOut(nil)
     }
 
     private func configureBindings() {
-        searchController.onResults = { [weak self] results, preserveSelection in
-            self?.searchViewController.updateResults(results, preserveSelection: preserveSelection)
+        searchController.onResults = { [weak self] results, preserveSelection, isFinal in
+            self?.searchViewController.updateResults(
+                results,
+                preserveSelection: preserveSelection,
+                isFinal: isFinal
+            )
         }
 
         searchViewController.onQueryChange = { [weak self] query in
@@ -150,16 +165,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func openCandidate(_ candidate: SearchCandidate) {
+        searchController.recordSelection(for: candidate)
         hidePanel()
         NSWorkspace.shared.open(URL(fileURLWithPath: candidate.path))
     }
 
     private func revealCandidateInFinder(_ candidate: SearchCandidate) {
+        searchController.recordSelection(for: candidate)
         hidePanel()
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: candidate.path)])
     }
 
     private func copyCandidatePath(_ candidate: SearchCandidate) {
+        searchController.recordSelection(for: candidate)
         hidePanel()
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
@@ -195,7 +213,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.hidePanel()
+                self?.hidePanel(reason: "globalClick")
             }
         }
     }

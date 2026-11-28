@@ -1,61 +1,77 @@
 import AppKit
 
-/// Constantes visuales del tema claro fijo (sección 4 de docs/SPEC.md).
+/// Constantes visuales y de animación del estilo Spotlight de macOS 26 (sección 4 de docs/SPEC.md).
+/// Todos los colores son sRGB fijos (sin colores semánticos ni vibrantes) sobre fondo sólido `#F2F2F4`.
 @MainActor
 enum Theme {
-    // Panel
-    static let panelWidth: CGFloat = 720
-    static let panelCornerRadius: CGFloat = 14
-    static let panelPadding: CGFloat = 10
-    static let panelBackgroundColor = color(hex: 0xC4C5C8)
+    // Animaciones (duraciones cortas, suaves pero rápidas)
+    static let animationsEnabled = true
+    static let appearDuration: TimeInterval = 0.12
+    static let appearInitialScale: CGFloat = 0.97
+    static let heightAnimationDuration: TimeInterval = 0.09
+    static let selectionAnimationDuration: TimeInterval = 0.08
+    static let rowFadeInDuration: TimeInterval = 0.06
+    static let shrinkDelayMilliseconds = 300
 
-    // Caja de búsqueda
-    static let searchBoxCornerRadius: CGFloat = 8
-    static let searchBoxHeight: CGFloat = 53
-    static let searchBoxBackgroundColor = color(hex: 0xB3B4B7)
-    static let searchIconAreaWidth: CGFloat = 44
-    static let searchIconSize: CGFloat = 24
-    static let searchIconColor = color(hex: 0x6E6E70)
+    // Panel (fondo sólido claro, esquinas continuas de 26 pt, apariencia .aqua fija)
+    static let panelWidth: CGFloat = 640
+    static let panelCornerRadius: CGFloat = 26
+    static let panelBackgroundColor = color(hex: 0xF2F2F4)
 
-    // Texto de búsqueda
-    static let searchTextLeadingPadding: CGFloat = 9
-    static let searchTextTrailingPadding: CGFloat = 9
-    static let searchFont = NSFont.systemFont(ofSize: 36, weight: .light)
-    static let searchTextColor = color(hex: 0x000000)
+    // Barra de búsqueda
+    static let searchBarHeight: CGFloat = 56
+    static let searchIconLeading: CGFloat = 20
+    static let searchIconSize: CGFloat = 22
+    static let searchIconColor = color(hex: 0x67696A)
+    static let searchTextLeading: CGFloat = 61
+    static let searchFont = NSFont.systemFont(ofSize: 26, weight: .regular)
+    static let searchTextColor = color(hex: 0x1D1D1F)
     static let placeholderText = "Buscar apps y archivos"
-    static let placeholderColor = color(hex: 0x6E6E70)
+    static let placeholderColor = color(hex: 0xA1A1A6)
+    static let inlineHintSuffix = " — Abrir"
+    static let inlineHintColor = color(hex: 0xA1A1A6)
+    static let topResultIconSize: CGFloat = 26
+    static let topResultIconTrailing: CGFloat = 18
+    static let searchTextTrailingPadding: CGFloat = 12
 
-    // Lista de resultados
-    static let resultsTopSpacing: CGFloat = 9
-    static let maxVisibleRows = 9
+    // Separador y lista
+    static let separatorHeight: CGFloat = 1
+    static let separatorColor = color(hex: 0xDCDCDE)
+    static let resultsTopSpacing: CGFloat = 11
+    static let resultsBottomMargin: CGFloat = 10
+    static let maxVisibleRows = 8
     static let maxResults = 50
 
     // Fila
-    static let rowHeight: CGFloat = 46
-    static let rowIconSize: CGFloat = 36
-    static let rowIconLeading: CGFloat = 6
-    static let rowTextLeading: CGFloat = 55
-    static let rowTitleFont = NSFont.systemFont(ofSize: 18, weight: .regular)
-    static let rowTitleColor = color(hex: 0x000000)
-    static let rowSubtitleFont = NSFont.systemFont(ofSize: 12, weight: .regular)
-    static let rowSubtitleColor = color(hex: 0x3D3D3E)
-    static let rowShortcutFont = NSFont.systemFont(ofSize: 16, weight: .regular)
-    static let rowShortcutColor = color(hex: 0x460067)
-    static let rowShortcutTrailing: CGFloat = 18
+    static let rowHeight: CGFloat = 56
+    static let rowIconSize: CGFloat = 32
+    static let rowIconLeading: CGFloat = 21
+    static let rowTextLeading: CGFloat = 71
+    static let rowTitleFont = NSFont.systemFont(ofSize: 17, weight: .regular)
+    static let rowTitleColor = color(hex: 0x1D1D1F)
+    static let rowSubtitleFont = NSFont.systemFont(ofSize: 13, weight: .regular)
+    static let rowSubtitleColor = color(hex: 0x616465)
+    static let rowShortcutFont = NSFont.systemFont(ofSize: 13, weight: .regular)
+    static let rowShortcutColor = color(hex: 0xA7A7A9)
+    static let rowShortcutTrailing: CGFloat = 20
     static let rowTextShortcutSpacing: CGFloat = 12
 
-    // Fila seleccionada
-    static let selectedRowBackgroundColor = color(hex: 0x561673)
-    static let selectedRowCornerRadius: CGFloat = 6
-    static let selectedRowTextColor = color(hex: 0xFFFFFF)
+    // Selección deslizante
+    static let selectionHorizontalInset: CGFloat = 10
+    static let selectionCornerRadius: CGFloat = 12
+    static let selectedRowBackgroundColor = color(hex: 0xDADADC)
 
-    /// Altura total del panel para `resultCount` resultados (máximo 9 filas visibles).
+    /// Altura total del panel para `resultCount` resultados (máximo 8 filas visibles).
     static func panelHeight(forResultCount resultCount: Int) -> CGFloat {
         guard resultCount > 0 else {
-            return panelPadding + searchBoxHeight + panelPadding
+            return searchBarHeight
         }
         let visibleRows = min(resultCount, maxVisibleRows)
-        return panelPadding + searchBoxHeight + resultsTopSpacing + CGFloat(visibleRows) * rowHeight + panelPadding
+        return searchBarHeight
+            + separatorHeight
+            + resultsTopSpacing
+            + CGFloat(visibleRows) * rowHeight
+            + resultsBottomMargin
     }
 
     /// Altura de la lista visible para `resultCount` resultados.

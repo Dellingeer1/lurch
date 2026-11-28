@@ -60,26 +60,46 @@ Los nombres de archivo son orientativos; lo importante es la separación Core / 
 - ⌘Space alterna: si está visible, lo oculta.
 - Al mostrarse: aparece en la pantalla donde está el mouse, centrado en horizontal, con el borde superior al 22 % del alto de `visibleFrame`. Crece hacia abajo; el borde superior no se mueve. El campo queda vacío y con foco.
 - Se oculta con Esc, al hacer clic fuera (`windowDidResignKey` y además un monitor global de clics como respaldo) y justo antes de ejecutar cualquier acción.
-- Sin animaciones.
 
-### Diseño: tema claro fijo, calcado del Alfred del usuario
-Medido sobre una captura del Alfred del usuario (pantalla de 1470×956 pt). El usuario lo prefiere al diseño de la fase 1. **El tema es fijo: no sigue el modo claro/oscuro del sistema.** Todas las constantes (colores, tamaños, márgenes y fuentes) van juntas en `Theme.swift`, para poder retocarlas en un solo lugar.
+### Diseño: estilo del Spotlight de macOS 26
+El usuario quiere el **aspecto y las animaciones del Spotlight de macOS 26**, con la velocidad y los aciertos de Alfred. Esto reemplaza el tema calcado de Alfred de la fase 2. Las medidas salen de una captura del Spotlight del usuario (pantalla de 1470×956 pt). Todas las constantes van juntas en `Theme.swift`.
 
 | Elemento | Valor |
 |---|---|
-| Panel | Ancho 720 pt; esquinas de 14 pt; fondo de color sólido `#C4C5C8` (sin desenfoque, opacidad 1); sombra del sistema (`invalidateShadow()` después de cada cambio de tamaño) |
-| Margen interior del panel | 10 pt en los cuatro lados |
-| Caja de búsqueda | Rectángulo redondeado de 8 pt, color `#B3B4B7`, alto 53 pt. Ocupa todo el ancho útil menos 44 pt a la derecha, donde va el ícono |
-| Texto de búsqueda | Fuente del sistema de 36 pt, peso `.light`, color `#000000`, a 9 pt del borde izquierdo de la caja y centrado en vertical. Placeholder "Buscar apps y archivos" en `#6E6E70` |
-| Ícono a la derecha de la caja | SF Symbol `magnifyingglass` de 24 pt en `#6E6E70`, centrado en esos 44 pt. **No copiar el sombrero ni ningún logo de Alfred** |
-| Espacio entre la caja y la primera fila | 9 pt (sin separador) |
-| Fila | Alto 46 pt, mismo margen lateral que la caja |
-| Ícono de fila | 36×36 pt a 6 pt del borde izquierdo de la fila (`NSWorkspace.shared.icon(forFile:)`, solo en filas visibles) |
-| Título | A 55 pt del borde izquierdo de la fila; fuente del sistema de 18 pt regular, `#000000` |
-| Subtítulo | Debajo del título; 12 pt regular, `#3D3D3E`. **Ruta completa del archivo** con `~` en lugar del home (p. ej. `~/Proyectos/heavyweight/docs/TEST_PLAN.md`), truncada por el medio |
-| Atajo a la derecha | `⌘2`…`⌘9` en 16 pt, `#460067`, a 18 pt del borde derecho. En la fila seleccionada se muestra `↩` en lugar del número |
-| Fila seleccionada | Fondo `#561673` con esquinas de 6 pt; título, subtítulo y atajo en `#FFFFFF` |
-| Altura del panel | Sin resultados, solo la caja: 10 + 53 + 10 = 73 pt. Con N filas visibles (máximo 9): 10 + 53 + 9 + N × 46 + 10. Hasta 50 resultados con scroll |
+| Fondo | **Sólido** `#F2F2F4` (opacidad 1), esquinas de 26 pt con curva continua, apariencia `.aqua` fija. Se elimina el vidrio (`NSGlassEffectView`, tinte y capa blanca): con vidrio, el panel cambiaba según el fondo de detrás, y la *vibrancy* dejaba el texto pálido (blanco sobre blanco). Valores medidos sobre la captura que al usuario le gusta (el panel sobre una ventana blanca). Fuera del rectángulo redondeado todo debe ser **100 % transparente**: el usuario vio un contorno cuadrado fino detrás de las esquinas. Sombra del sistema ajustada a la forma redondeada (`invalidateShadow()` tras cada cambio de tamaño y al mostrar); si aun así queda un rectángulo, usar `hasShadow = false` y una sombra de capa con `shadowPath` redondeado |
+| Colores de texto (**fijos, nunca colores semánticos ni vibrantes**) | Texto escrito `#1D1D1F`. Placeholder y " — Abrir" `#A1A1A6`. Lupa `#67696A`. Título `#1D1D1F`. Subtítulo `#616465`. Atajo ⌘N `#A7A7A9`. Separador `#DCDCDE`. Fila seleccionada `#DADADC` |
+| Panel | Ancho 640 pt |
+| Barra de búsqueda | Alto 56 pt, sin caja de fondo. SF Symbol `magnifyingglass` de 22 pt en `secondaryLabelColor` a 20 pt del borde izquierdo. Texto a 61 pt del borde izquierdo, fuente del sistema de 26 pt regular, `labelColor`. Placeholder "Buscar apps y archivos" en `placeholderTextColor`. A la derecha, a 18 pt del borde, el **ícono del primer resultado** (26×26 pt), o nada si no hay resultados |
+| Separador | Línea de 1 pt en `separatorColor` bajo la barra, solo cuando hay resultados |
+| Lista | 11 pt de espacio tras el separador y 10 pt de margen inferior |
+| Fila | Alto 56 pt. Fondo de selección inset 10 pt a cada lado, esquinas de 12 pt |
+| Ícono de fila | 32×32 pt a 21 pt del borde izquierdo del panel |
+| Título | A 71 pt del borde izquierdo del panel, 17 pt regular, `labelColor` |
+| Subtítulo | 13 pt, `secondaryLabelColor`. **Apps: sin subtítulo** (título centrado en vertical). Archivos y carpetas: ruta completa con `~`, truncada por el medio |
+| Atajo a la derecha | `⌘1`…`⌘9` discreto: 13 pt, `tertiaryLabelColor`, a 20 pt del borde derecho. ⌘1–9 siguen funcionando |
+| Fila seleccionada | Fondo `#DADADC` (gris suave). El texto no cambia de color |
+| Altura del panel | Sin resultados: 56 pt. Con N filas visibles (máximo 8): 56 + 1 + 11 + N × 56 + 10. Hasta 50 resultados con scroll |
+
+### Autocompletado en línea (como Spotlight)
+- Si el **nombre del primer resultado** empieza por lo escrito (comparación normalizada) y la última edición fue una inserción (no un borrado), el campo muestra el nombre completo. La parte autocompletada queda **seleccionada**, así que la siguiente tecla la reemplaza. Detrás va una etiqueta gris " — Abrir" en `tertiaryLabelColor`.
+- **La consulta que se busca es solo lo escrito**, nunca el texto autocompletado. `onQueryChange` recibe solo la parte escrita.
+- Tab o → aceptan el autocompletado: el texto pasa a ser la consulta. Borrar quita el autocompletado sin volver a ponerlo hasta la siguiente inserción.
+
+### Animaciones
+Deben verse suaves, pero **nunca retrasar la entrada ni la aparición de resultados**: los datos se pintan al instante y solo se anima la transición. Hay una constante `Theme.animationsEnabled` para apagarlas.
+- **Duraciones cortas** (suave pero rápido, como Alfred): aparecer 120 ms, altura 90 ms, selección 80 ms, fade-in 60 ms.
+- **Aparecer:** opacidad 0→1 y escala 0,97→1 con curva ease-out. El panel es usable desde el primer frame.
+- **Ocultar:** instantáneo. El foco vuelve de inmediato a la app anterior.
+- **Altura del panel:** se anima con curva ease-out. Usar `NSAnimationContext` + `animator().setFrame`, nunca `setFrame(animate: true)`, que bloquea.
+- **Selección:** un único fondo de selección que se desliza entre filas con curva ease-out (no un fondo por fila que aparece y desaparece).
+- **Filas nuevas:** fade-in. Las filas que siguen en la lista no parpadean. Al cambiar resultados se actualizan **todas las filas que ya tienen vista** (`enumerateAvailableRowViews`), no solo las del rectángulo visible, para que no queden filas desactualizadas al hacer scroll.
+
+### Altura estable (sin "colapso" al escribir)
+Al escribir "p" y luego "r", la fase instantánea trae pocas filas (solo apps y conocidos), y 150 ms después Spotlight trae más: el panel se encogía y volvía a crecer.
+- **Crecer:** al instante.
+- **Encoger:** solo cuando el resultado es **final** para la consulta, es decir, cuando no queda ninguna etapa de Spotlight pendiente (1 o 2 caracteres: final enseguida; 3 o más: tras la etapa B). También si pasan 300 ms **desde la última actualización** sin resultado final; el temporizador se reinicia con cada actualización no final, así no se encoge a mitad de la escritura.
+- Mientras no es final y hay menos filas que la altura actual, las filas sobrantes quedan vacías (sin contenido viejo).
+- `onResults` pasa a informar si el resultado es final: `([RankedResult], preserveSelection: Bool, isFinal: Bool)`.
 
 ## 5. Búsqueda
 
@@ -88,6 +108,8 @@ Todo el texto se compara normalizado: minúsculas, sin diacríticos (`folding(op
 ### 5.1 Apps (instantáneo, en memoria)
 - Carpetas: `/Applications`, `/Applications/Utilities`, `/System/Applications`, `/System/Applications/Utilities`, `~/Applications`, y además `/System/Library/CoreServices/Finder.app`. Bajar un nivel en subcarpetas que no sean `.app` (por ejemplo `/Applications/Setapp/`). No entrar dentro de los `.app`.
 - Nombre visible con `FileManager.default.displayName(atPath:)` (localizado, p. ej. "Configuración del Sistema"), sin `.app`.
+- **Idioma:** los nombres deben salir en el idioma del usuario (`AppleLanguages` = `es-CL`), igual que en Spotlight y Alfred (`kMDItemDisplayName` = "Configuración del Sistema"). Con `CFBundleDevelopmentRegion` = `es`, la app resolvía el español de España ("Ajustes del Sistema") y "conf" no la encontraba. Arreglo: `CFBundleAllowMixedLocalizations` = true en el Info.plist (y si no alcanza, usar `kMDItemDisplayName` de Spotlight para las apps). Verificarlo con un log de `--debug` del nombre de `/System/Applications/System Settings.app`.
+- Se compara contra el nombre localizado **y** contra el nombre en disco (inglés, p. ej. "System Settings").
 - Se re-escanea en segundo plano cada vez que se muestra el panel (son milisegundos).
 - Se filtra y puntúa en cada tecla, desde 1 carácter.
 
@@ -102,17 +124,30 @@ Mediciones en este Mac con `mdfind -count`, que incluye el arranque del proceso:
 | `kMDItemDisplayName == "inform*"cdw` | 41 ms | 157 |
 
 Por eso la búsqueda va en dos etapas:
-- **Etapa A** (desde 2 caracteres): por cada token, `kMDItemDisplayName == "TOKEN*"cdw`, unidos con `&&`. Es rápida y relevante; se muestra en cuanto llega.
+- **Con 1 o 2 caracteres no se consulta Spotlight**: solo apps y elementos conocidos, y el resultado es final al instante. Con 2 letras, Spotlight tarda unos 210 ms aunque se le pidan pocos resultados (el costo es recorrer el índice) y lo que devuelve es ruido. Así la búsqueda se siente instantánea, como Alfred.
+- **Etapa A** (desde 3 caracteres): por cada token, `kMDItemDisplayName == "TOKEN*"cdw`, unidos con `&&`. Es rápida y relevante; se muestra en cuanto llega.
 - **Etapa B** (desde 3 caracteres, después de A): por cada token, `kMDItemFSName == "*TOKEN*"cd`, unidos con `&&`. Encuentra lo que A no ve (p. ej. `informemensual.pdf` al buscar "mensual"). Se mezcla con A sin duplicados.
 - En los tokens hay que escapar `\`, `"`, `*` y `?` con barra invertida.
-- `MDQueryCreate` + `MDQuerySetMaxCount(400)` en cada etapa + `MDQueryExecute(..., kMDQuerySynchronous)` en una cola en segundo plano. Atributos: `kMDItemPath`, `kMDItemDisplayName`, `kMDItemFSName`, `kMDItemLastUsedDate`, `kMDItemContentType`.
+- **Máximo de resultados adaptativo** según el largo de la consulta: 3 caracteres → 250, 4 o más → 400. Con consultas cortas, Spotlight tarda en juntar 400 resultados arbitrarios; las apps y los conocidos ya cubren lo importante.
+- `MDQueryCreate` + `MDQuerySetMaxCount(n)` en cada etapa + `MDQueryExecute(..., kMDQuerySynchronous)` en una cola en segundo plano. Atributos: `kMDItemPath`, `kMDItemDisplayName`, `kMDItemFSName`, `kMDItemLastUsedDate`, `kMDItemContentType`.
 - Se descartan los resultados cuya ruta ya esté en el catálogo de apps.
 - **Debounce de 30 ms** tras la última tecla antes de lanzar A.
 - **Contador de generación:** cada tecla incrementa la generación; un resultado que llega de una generación vieja se descarta.
 
 ### 5.3 Mezcla y presentación
 - Apps y archivos se rankean juntos (sección 6). Se muestran los 50 mejores.
-- Una consulta nueva deja seleccionada la primera fila. Cuando la etapa B se suma a la misma consulta, se conserva la fila que estaba seleccionada si sigue en la lista.
+- Una consulta nueva deja seleccionada la primera fila. Cuando una etapa (A o B) se suma a la misma consulta, se conserva la fila que estaba seleccionada si sigue en la lista.
+
+### 5.4 Respuesta instantánea (que se sienta rápido)
+- **Fase instantánea, en cada tecla y en el mismo frame:** se rankea en el hilo principal un conjunto en memoria formado por las apps, los **elementos conocidos** (5.5) y los **archivos de la consulta anterior** (los de A y B). No se vacían los archivos al teclear: el ranking descarta los que ya no coinciden. Así nunca hay parpadeo, y lo que el usuario busca seguido aparece sin esperar a Spotlight.
+- Las etapas A y B **reemplazan** el conjunto de archivos cuando llegan. B no borra los resultados de A.
+- **Análisis precalculado:** el análisis de cada nombre (normalización, fronteras de palabra, iniciales) se calcula una vez por ruta y se guarda en caché, no en cada tecla. Meta: ranking de 1 000 candidatos en menos de 3 ms.
+- **Caché de íconos** (`NSCache` por ruta). Los íconos de las apps se precargan después de escanear el catálogo.
+- Con `--debug`: el log registra los ms entre la tecla y el pintado de la fase instantánea, y entre la tecla y el pintado de cada etapa.
+
+### 5.5 Elementos conocidos
+Son las rutas que el usuario ya eligió alguna vez (sección 6.1). Viven en memoria y entran como candidatos en **todas** las búsquedas, aunque Spotlight no los devuelva. Con `MDQuerySetMaxCount(400)` y consultas cortas como "pr", Spotlight devuelve una muestra arbitraria, y lo importante podría quedar fuera. Para ellos se leen también `kMDItemUseCount` y `kMDItemLastUsedDate`, en segundo plano. Las rutas que ya no existen se descartan.
+- **Cuándo se cargan:** al arrancar, todos; después de cada elección, **solo la ruta elegida**. **No** se recargan al mostrar el panel: algunas rutas (`~/Library/CloudStorage/...`) tardan hasta 8 s en `MDItemCreate`, y recargarlas en cada apertura acumula hilos bloqueados. Como máximo hay una consulta en curso por ruta.
 
 ## 6. Ranking (`Ranker`, función pura y probada)
 
@@ -132,9 +167,25 @@ Puntos por token:
 La base es el promedio de los puntos de los tokens. A eso se suman:
 - App: **+40**
 - `lastUsed` en los últimos 7 días: **+15**; en los últimos 30: **+8**
-- (Fase 3) Aprendizaje: **+min(30, 10·log2(1 + veces elegido))**
-- Ruta que contiene `/Library/`, `/node_modules/`, `/.` o `.app/Contents/`: **−40**
+- **Uso según macOS** (`kMDItemUseCount`, que Spotlight ya registra; p. ej. `~/Proyectos` tiene 54): **+min(25, 6·log2(1 + useCount))**. `SpotlightQuery` lee este atributo, y el candidato lo lleva como `useCount: Int?`.
+- **Aprendizaje por consulta (latching, como Alfred):** si el usuario eligió esta ruta antes con una consulta guardada `k`, y la consulta actual `q` cumple que `k` empieza por `q` o que `q` empieza por `k` (normalizadas): **+min(80, 40 + 20·log2(veces))**. Se toma el mejor `k` que coincida.
+- **Aprendizaje general:** **+min(30, 10·log2(1 + veces elegida en total))**
+- Ruta con un componente de dependencias, cachés o archivos generados: **−40**. Lista en Core: `Library`, `node_modules`, componente que empieza por `.`, `.app/Contents`, `go/pkg/mod`, `.build`, `target`, `vendor`, `Pods`, `DerivedData`, `__pycache__`, `site-packages`, `venv`, `.venv`, `dist`, `build`. Se compara por componente de ruta, no por subcadena. **Excepciones** (contenido del usuario o apps del sistema, no se penalizan por `Library`): rutas bajo `~/Library/CloudStorage/` (Google Drive, Dropbox…), bajo `~/Library/Mobile Documents/` (iCloud Drive) y los `.app` directamente dentro de `/System/Library/CoreServices/` (p. ej. Finder).
 - Profundidad: **−1 por componente de ruta después del 4.º**, con un máximo de −10
+
+El aprendizaje entra al `Ranker` como una instantánea inmutable y `Sendable` (`UsageSnapshot`), así el `Ranker` sigue siendo una función pura.
+
+### 6.1 `UsageStore`: aprendizaje e importación de Alfred
+- Cada vez que se **abre, se muestra en Finder o se copia** un resultado, se registra `(consulta normalizada escrita, ruta, fecha)`. Se guarda en `~/Library/Application Support/spotlight-light/usage.json`: por consulta → ruta → `{veces, última}`, y por ruta → `{veces, última}`. La escritura es atómica y en segundo plano.
+- **Importación de Alfred (una sola vez, al primer arranque):** se lee `~/Library/Application Support/Alfred/Databases/knowledge.alfdb` en **solo lectura** (`SQLite3` del sistema, URI `file:...?mode=ro&immutable=1`).
+  - Tabla `knowledge(item, keyword, ts, hidden)`: 159 filas en esta Mac. Cada fila es una elección.
+  - Tabla `latching(item, keyword, strong, ts)`: 58 filas.
+  - `item` tiene la forma `features.defaultresults./ruta/absoluta` (carpetas y archivos, 30 filas) o `features.filecache./ruta/absoluta` (sobre todo apps, 94 filas; p. ej. "heav" → Heavyweight, "fin" → Finder). **Se importan los dos prefijos.** Las rutas que empiezan por `/System/Volumes/Data/` se normalizan quitando ese prefijo (es un firmlink: `/System/Volumes/Data/Applications/X.app` → `/Applications/X.app`). Solo se importan rutas que existen. `keyword` es la consulta. `ts` está en segundos desde el 1-1-2001 (`Date(timeIntervalSinceReferenceDate:)`), verificado.
+  - Se guarda una marca de versión de importación en `usage.json` (`alfredImportVersion`). La v1 importó solo `defaultresults`. Si la versión guardada es menor que 2, la v2 importa **solo las filas `filecache`**, para no contar dos veces las anteriores. Si el archivo de Alfred no existe, no pasa nada. Nunca se escribe en la base de Alfred.
+- Casos que `CoreChecks` debe cubrir:
+  - Con una elección guardada "pro" → `~/Proyectos`, la consulta "pr" deja `~/Proyectos` por encima de "Vista Previa" y de "Centro de Impresión".
+  - El parseo de `features.defaultresults.` funciona.
+  - Una ruta dentro de `go/pkg/mod` queda por debajo del mismo nombre en `~/Documents`.
 
 Desempate: nombre más corto, después ruta más corta, después orden alfabético.
 
@@ -155,6 +206,7 @@ Casos que `CoreChecks` debe cubrir como mínimo:
 | ⌘↩ | Mostrar en Finder (`activateFileViewerSelecting`) |
 | ⌘C | Si no hay texto seleccionado en el campo, copiar la ruta del resultado seleccionado |
 | ⌘1…⌘9 | Abrir el resultado N |
+| Tab o → (con autocompletado visible) | Aceptar el autocompletado |
 | Esc | Ocultar |
 | ⌘Q | Cerrar la app |
 
@@ -162,13 +214,26 @@ Con el mouse: clic selecciona, doble clic abre.
 
 ## 8. Fases
 
-1. **Esqueleto:** Package, Info.plist, build.sh, ciclo de vida (sección 3), atajo, panel con la barra de búsqueda y su diseño (sección 4, sin lista). En Core, `TextNormalizer` con sus checks.
-2. **Búsqueda completa:** `AppCatalog`, `SpotlightQuery`, `Ranker` con todos los checks de la sección 6, lista de resultados, teclado (sección 7), debounce y generaciones.
-3. **Pulido:** ajustes finos de diseño, `UsageStore` (JSON en `~/Library/Application Support/spotlight-light/usage.json`), abrir al iniciar sesión con `SMAppService.mainApp` y `scripts/install.sh`, que copia la app a `~/Applications`.
+1. ✅ **Esqueleto:** Package, Info.plist, build.sh, ciclo de vida (sección 3), atajo y panel. En Core, `TextNormalizer` con sus checks.
+2. ✅ **Búsqueda completa:** `AppCatalog`, `SpotlightQuery`, `Ranker`, lista de resultados, teclado (sección 7), debounce y generaciones.
+3. **Aciertos y velocidad** (motor). Archivos: `SpotlightLightCore/*`, `CoreChecks`, `SearchController.swift` y `AppDelegate.swift`. Incluye las secciones 5.4 (menos la caché de íconos), 5.5, 6 y 6.1.
+4. **Aspecto y animaciones de Spotlight** (interfaz). Archivos: `SearchPanel.swift`, `SearchViewController.swift`, `ResultRowView.swift`, `Theme.swift` y los nuevos de interfaz (p. ej. `IconCache.swift`). Incluye la sección 4 (diseño, autocompletado, animaciones), la caché de íconos de 5.4 y la tecla Tab/→ de la sección 7.
+5. **Instalación:** abrir al iniciar sesión con `SMAppService.mainApp` y `scripts/install.sh`, que copia la app a `~/Applications`.
+
+Estado: la fase 3 está hecha. Faltan tres correcciones del motor (fase 3.1): importar `filecache` de Alfred (6.1), las excepciones de la penalización por `Library` (6) y la política de carga de elementos conocidos (5.5).
+
+Las fases 3 y 4 pueden hacerse en paralelo **solo si cada una toca únicamente sus archivos** y respeta el contrato entre ambas:
+- `SearchCandidate` y `RankedResult` conservan sus campos actuales. Solo se agregan campos nuevos con valor por defecto en el `init`.
+- `SearchController.onResults: ([RankedResult], Bool)` no cambia.
+- La API de `SearchViewController` que usa `AppDelegate` no cambia: `resetForPresentation(initialQuery:)`, `focusSearchField()`, `updateResults(_:preserveSelection:)`, `handleKeyDown(_:)` y los callbacks `onQueryChange`, `onHeightChange`, `onEscape`, `onQuit`, `onOpen`, `onRevealInFinder` y `onCopyPath`.
+- La API de `SearchPanel` que usa `AppDelegate` no cambia: `positionOnActiveScreen(height:)`, `updateHeight(_:)` y `onKeyDown`. La animación de aparición se dispara desde el panel o desde el view controller, no desde `AppDelegate`.
+- `Theme.maxResults` y `Theme.panelHeight(forResultCount:)` siguen existiendo.
 
 ## 9. Metas de rendimiento
 
+- Fase instantánea (de la tecla al pintado): menos de 8 ms.
 - Apps: menos de 5 ms por tecla.
 - Primeros resultados de archivos (etapa A): menos de 100 ms después del debounce, para consultas de 3 caracteres o más.
+- Aparición del panel (del atajo al primer frame visible): menos de 50 ms.
 - Memoria en reposo: menos de 40 MB.
 - CPU en reposo: 0 %. Sin timers ni sondeos.

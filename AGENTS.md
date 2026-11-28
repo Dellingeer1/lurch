@@ -20,6 +20,10 @@ Lanzador personal para macOS (reemplazo del buscador de Alfred). La especificaci
 - Código simple y directo; nada de capas o abstracciones que la spec no pida.
 - Todo lo que toque AppKit es `@MainActor`.
 
+## Gemini en modo headless (agy)
+- **Nunca leas con la herramienta de lectura de archivos (`read_file`) rutas fuera de este repositorio.** En modo headless esa lectura pide confirmación, se rechaza y aborta toda la ejecución sin guardar nada. Para mirar algo de fuera (`~/Library/...`, la base de Alfred, logs) usa comandos de shell: `head`, `cat`, `sqlite3 -readonly`, `plutil`, `/usr/bin/log`.
+- No trabajes en worktrees dentro de `.claude/`; trabaja en la carpeta del repositorio.
+
 ## Prohibido
 - Hacer commits, push o tags.
 - Instalar herramientas o paquetes (brew, Xcode, etc.).

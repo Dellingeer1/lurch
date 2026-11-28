@@ -1,5 +1,6 @@
 import Foundation
 import SpotlightLightCore
+import SQLite3
 
 var totalChecks = 0
 var passedChecks = 0
@@ -75,7 +76,6 @@ do {
     )
     let ranked = Ranker.rank(candidates: [vscode], query: "vsc", now: fixedNow)
     check(ranked.count == 1 && ranked[0].candidate.name == "Visual Studio Code", "\"vsc\" debe encontrar Visual Studio Code por acrónimo")
-    // Base 50 (acrónimo) + 40 (app) = 90
     check(ranked.first?.score == 90, "\"vsc\" sobre Visual Studio Code debe sumar 90 puntos (50 + 40)")
 }
 
@@ -89,12 +89,10 @@ do {
     )
     let byTwoTokens = Ranker.rank(candidates: [settings], query: "conf sist", now: fixedNow)
     check(byTwoTokens.first?.candidate.name == "Configuración del Sistema", "\"conf sist\" debe encontrar Configuración del Sistema")
-    // "conf" prefijo del nombre (80) + "sist" prefijo de palabra (60) → promedio 70 + 40 app = 110
     check(byTwoTokens.first?.score == 110, "\"conf sist\" debe puntuar 110 (promedio 70 + 40 app)")
 
     let byOneToken = Ranker.rank(candidates: [settings], query: "configuracion", now: fixedNow)
     check(byOneToken.first?.candidate.name == "Configuración del Sistema", "\"configuracion\" debe encontrar Configuración del Sistema")
-    // "configuracion" prefijo del nombre (80) + 40 app = 120
     check(byOneToken.first?.score == 120, "\"configuracion\" debe puntuar 120 (80 + 40 app)")
 }
 
@@ -131,7 +129,116 @@ do {
     check((ranked[0].score - ranked[1].score) >= 40, "La penalización de /Library/ debe ser al menos 40 puntos")
 }
 
-// 6. Fronteras camelCase, dígito, coincidencia exacta sin extensión y recencia
+// 6. Penalización por componente: go/pkg/mod y no falsos positivos por subcadena
+do {
+    let inGoPkgMod = SearchCandidate(
+        name: "proto.go",
+        fsName: "proto.go",
+        path: "/Users/test/go/pkg/mod/google.golang.org/protobuf/proto.go",
+        isApp: false
+    )
+    let inDocuments = SearchCandidate(
+        name: "proto.go",
+        fsName: "proto.go",
+        path: "/Users/test/Documents/proto.go",
+        isApp: false
+    )
+    let ranked = Ranker.rank(candidates: [inGoPkgMod, inDocuments], query: "proto", now: fixedNow)
+    check(ranked.count == 2, "\"proto\" debe devolver ambos archivos")
+    check(ranked.first?.candidate.path == inDocuments.path, "Ruta en go/pkg/mod debe quedar debajo del mismo nombre en ~/Documents")
+    check((ranked[0].score - ranked[1].score) >= 40, "La penalización de go/pkg/mod debe ser al menos 40 puntos")
+
+    check(Ranker.isPenalizedPath("/Users/test/go/pkg/mod/x/y.go"), "go/pkg/mod debe ser penalizado")
+    check(Ranker.isPenalizedPath("/Users/test/proj/node_modules/pkg/index.js"), "node_modules debe ser penalizado")
+    check(Ranker.isPenalizedPath("/Users/test/proj/.obsidian/workspace.json"), "componente que empieza por '.' debe ser penalizado")
+    check(Ranker.isPenalizedPath("/Applications/Safari.app/Contents/Info.plist"), ".app/Contents debe ser penalizado")
+    check(Ranker.isPenalizedPath("/Users/test/proj/target/release/bin"), "target debe ser penalizado")
+    check(!Ranker.isPenalizedPath("/Applications/Safari.app"), "Safari.app en sí no debe ser penalizado")
+    check(!Ranker.isPenalizedPath("/Users/test/Documents/rebuild_library.txt"), "Comparación por componente no debe penalizar subcadenas como rebuild_library")
+
+    // Excepciones de la penalización por Library (sección 6)
+    check(!Ranker.isPenalizedPath("/System/Library/CoreServices/Finder.app"), "Finder.app directamente en /System/Library/CoreServices/ no debe ser penalizado")
+    check(Ranker.isPenalizedPath("/System/Library/CoreServices/Finder.app/Contents/Info.plist"), "Contenido interno de Finder.app sí debe ser penalizado")
+    check(!Ranker.isPenalizedPath("/Users/test/Library/CloudStorage/GoogleDrive-a@b.com/doc.pdf"), "Archivo en ~/Library/CloudStorage/ no debe ser penalizado")
+    check(!Ranker.isPenalizedPath("/Users/test/Library/Mobile Documents/com~apple~CloudDocs/nota.txt"), "Archivo en ~/Library/Mobile Documents/ no debe ser penalizado")
+    check(Ranker.isPenalizedPath("/Users/test/Library/Caches/x"), "~/Library/Caches/x debe seguir penalizado")
+}
+
+// 7. Uso según macOS (kMDItemUseCount)
+do {
+    let frequent = SearchCandidate(
+        name: "Proyectos",
+        fsName: "Proyectos",
+        path: "/Users/test/Proyectos",
+        isApp: false,
+        useCount: 54
+    )
+    let unused = SearchCandidate(
+        name: "Proyectos",
+        fsName: "Proyectos",
+        path: "/Users/test/Backup/Proyectos",
+        isApp: false,
+        useCount: nil
+    )
+    let scoreFrequent = Ranker.score(candidate: frequent, query: "proy", now: fixedNow) ?? 0
+    let scoreUnused = Ranker.score(candidate: unused, query: "proy", now: fixedNow) ?? 0
+    check(scoreFrequent == 105, "useCount=54 debe sumar el tope +25 (80 prefijo + 25 = 105)")
+    check(scoreFrequent > scoreUnused, "Candidato con useCount debe quedar sobre uno sin useCount")
+
+    let smallUse = SearchCandidate(
+        name: "doc.pdf",
+        fsName: "doc.pdf",
+        path: "/Users/test/Documents/doc.pdf",
+        isApp: false,
+        useCount: 3 // 6 * log2(4) = 12
+    )
+    check(Ranker.score(candidate: smallUse, query: "doc", now: fixedNow) == 112, "useCount=3 debe sumar 12 (100 exacta + 12 = 112)")
+}
+
+// 8. Aprendizaje por consulta (latching, sección 6.1): "pro" → ~/Proyectos hace que "pr" gane a Vista Previa y Centro de Impresión
+do {
+    let proyectosPath = "/Users/test/Proyectos"
+    let proyectos = SearchCandidate(
+        name: "Proyectos",
+        fsName: "Proyectos",
+        path: proyectosPath,
+        isApp: false
+    )
+    let vistaPrevia = SearchCandidate(
+        name: "Vista Previa",
+        fsName: "Preview.app",
+        path: "/System/Applications/Preview.app",
+        isApp: true
+    )
+    let centroImpresion = SearchCandidate(
+        name: "Centro de Impresión",
+        fsName: "Print Center.app",
+        path: "/System/Applications/Utilities/Print Center.app",
+        isApp: true
+    )
+
+    let entry = UsageEntry(count: 1, lastUsed: fixedNow)
+    let snapshot = UsageSnapshot(
+        byQuery: ["pro": [proyectosPath: entry]],
+        byPath: [proyectosPath: entry]
+    )
+
+    let ranked = Ranker.rank(
+        candidates: [vistaPrevia, centroImpresion, proyectos],
+        query: "pr",
+        usage: snapshot,
+        now: fixedNow
+    )
+    check(ranked.count == 3, "\"pr\" debe devolver los 3 candidatos")
+    check(
+        ranked.first?.candidate.path == proyectosPath,
+        "Con \"pro\" → ~/Proyectos guardado, \"pr\" debe dejar ~/Proyectos encima de Vista Previa y Centro de Impresión"
+    )
+    // Proyectos: 80 (prefijo) + 40 (latching 1 vez) + 10 (aprendizaje general 1 vez) = 130
+    check(ranked.first?.score == 130, "~/Proyectos debe puntuar 130 con 1 elección en \"pro\"")
+}
+
+// 9. Fronteras camelCase, dígito, coincidencia exacta sin extensión y recencia
 do {
     let exactFile = SearchCandidate(
         name: "SPEC.md",
@@ -151,6 +258,132 @@ do {
     check(Ranker.score(candidate: camelFile, query: "2026", now: fixedNow) == 68, "Prefijo letra→dígito (60) + último uso 30d (8) = 68")
 }
 
+// MARK: - UsageStore (parseo de Alfred y persistencia atómica)
+
+check(
+    UsageStore.parseAlfredItem("features.defaultresults./Users/demo/Proyectos") == "/Users/demo/Proyectos",
+    "parseAlfredItem debe extraer la ruta absoluta de features.defaultresults."
+)
+check(
+    UsageStore.parseAlfredItem("features.filecache./System/Volumes/Data/Applications/Heavyweight.app") == "/Applications/Heavyweight.app",
+    "parseAlfredItem debe aceptar features.filecache. y quitar el prefijo /System/Volumes/Data"
+)
+check(
+    UsageStore.parseAlfredItem("features.filecache./System/Library/CoreServices/Finder.app") == "/System/Library/CoreServices/Finder.app",
+    "parseAlfredItem debe aceptar features.filecache. con ruta directa"
+)
+check(
+    UsageStore.parseAlfredItem("features.websearch.google") == nil,
+    "parseAlfredItem debe ignorar prefijos desconocidos"
+)
+check(
+    UsageStore.parseAlfredItem("features.defaultresults.relative/path") == nil,
+    "parseAlfredItem debe exigir ruta absoluta que empiece con '/'"
+)
+
+// Migración v1 → v2 con usage.json y base SQLite de prueba en directorio temporal
+do {
+    let tempDir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("spotlight-light-migration-\(UUID().uuidString)", isDirectory: true)
+    try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: tempDir) }
+
+    let docURL = tempDir.appendingPathComponent("ProyectoDemo.txt")
+    let appURL = tempDir.appendingPathComponent("HeavyweightDemo.app", isDirectory: true)
+    FileManager.default.createFile(atPath: docURL.path, contents: Data())
+    try? FileManager.default.createDirectory(at: appURL, withIntermediateDirectories: true)
+
+    let dbURL = tempDir.appendingPathComponent("knowledge.alfdb")
+    let usageURL = tempDir.appendingPathComponent("usage.json")
+
+    // Crear base SQLite temporal con filas defaultresults y filecache
+    var db: OpaquePointer?
+    let openRC = sqlite3_open(dbURL.path, &db)
+    check(openRC == SQLITE_OK && db != nil, "Debe poder crear la base SQLite temporal de prueba")
+    if let db {
+        let schemaSQL = """
+            CREATE TABLE knowledge (item TEXT, keyword TEXT, ts REAL, hidden INTEGER);
+            CREATE TABLE latching (item TEXT, keyword TEXT, strong INTEGER, ts REAL);
+            """
+        _ = sqlite3_exec(db, schemaSQL, nil, nil, nil)
+
+        let escapedDoc = docURL.path.replacingOccurrences(of: "'", with: "''")
+        let escapedApp = appURL.path.replacingOccurrences(of: "'", with: "''")
+        let insertSQL = """
+            INSERT INTO knowledge (item, keyword, ts, hidden) VALUES
+                ('features.defaultresults.\(escapedDoc)', 'pro', 817500000, 0),
+                ('features.filecache./System/Volumes/Data\(escapedApp)', 'heav', 817567520, 0);
+            INSERT INTO latching (item, keyword, strong, ts) VALUES
+                ('features.defaultresults.\(escapedDoc)', 'pro', 1, 817500000),
+                ('features.filecache./System/Volumes/Data\(escapedApp)', 'heav', 1, 817567520);
+            """
+        let execRC = sqlite3_exec(db, insertSQL, nil, nil, nil)
+        check(execRC == SQLITE_OK, "Debe poder poblar la base SQLite temporal")
+        sqlite3_close(db)
+    }
+
+    // Escribir usage.json formato v1 (alfredImported: true, sin alfredImportVersion)
+    let v1JSON = """
+    {
+      "alfredImported": true,
+      "byPath": {
+        "\(docURL.path)": {
+          "count": 1,
+          "lastUsed": "2026-11-21T20:22:03Z"
+        }
+      },
+      "byQuery": {
+        "pro": {
+          "\(docURL.path)": {
+            "count": 1,
+            "lastUsed": "2026-11-21T20:22:03Z"
+          }
+        }
+      }
+    }
+    """
+    try? Data(v1JSON.utf8).write(to: usageURL)
+
+    let store = UsageStore(fileURL: usageURL, alfredDatabaseURL: dbURL)
+    check(store.alfredImportVersion == 1, "Un usage.json con alfredImported=true sin versión debe leerse como v1")
+
+    let report = store.importAlfredIfNeeded()
+    check(!report.alreadyImported && report.previousVersion == 1 && report.importVersion == 2, "La migración v1→v2 debe avanzar a v2")
+    check(report.importedKnowledgeRows == 1, "La migración v1→v2 debe importar solo la fila filecache de knowledge")
+    check(report.importedLatchingRows == 1, "La migración v1→v2 debe importar solo la fila filecache de latching")
+
+    let reloaded = UsageStore(fileURL: usageURL, alfredDatabaseURL: dbURL)
+    check(reloaded.alfredImportVersion == 2, "alfredImportVersion=2 debe persistir en disco")
+    let snap = reloaded.snapshot()
+    let docPath = UsageStore.normalizePath(docURL.path)
+    let appPath = UsageStore.normalizePath(appURL.path)
+    check(snap.byPath[docPath]?.count == 1, "Las filas defaultresults de v1 no deben duplicarse al migrar a v2")
+    check(snap.byQuery["pro"]?[docPath]?.count == 1, "El conteo byQuery de defaultresults no debe duplicarse en v2")
+    check(snap.byPath[appPath]?.count == 1, "La fila filecache debe haberse importado a byPath con ruta normalizada")
+    check((snap.byQuery["heav"]?[appPath]?.count ?? 0) >= 2, "La fila filecache fuerte de latching debe quedar en byQuery[\"heav\"]")
+
+    let secondReport = reloaded.importAlfredIfNeeded()
+    check(secondReport.alreadyImported, "Una segunda llamada a importAlfredIfNeeded() en v2 no debe reimportar")
+}
+
+do {
+    let tempDir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("spotlight-light-checks-\(UUID().uuidString)", isDirectory: true)
+    let tempUsageFile = tempDir.appendingPathComponent("usage.json")
+    let missingAlfredDB = tempDir.appendingPathComponent("nonexistent.alfdb")
+    defer { try? FileManager.default.removeItem(at: tempDir) }
+
+    let store = UsageStore(fileURL: tempUsageFile, alfredDatabaseURL: missingAlfredDB)
+    store.recordSelection(query: "  Pro ", path: "/Users/test/Proyectos", date: fixedNow)
+    store.recordSelection(query: "pro", path: "/Users/test/Proyectos", date: fixedNow.addingTimeInterval(60))
+    store.flush()
+
+    let reloaded = UsageStore(fileURL: tempUsageFile, alfredDatabaseURL: missingAlfredDB)
+    let snap = reloaded.snapshot()
+    check(snap.byQuery["pro"]?["/Users/test/Proyectos"]?.count == 2, "UsageStore debe persistir conteo por consulta normalizada")
+    check(snap.byPath["/Users/test/Proyectos"]?.count == 2, "UsageStore debe persistir conteo total por ruta")
+}
+
 // MARK: - SpotlightQuery (escape y construcción de consultas)
 
 check(
@@ -167,6 +400,68 @@ check(
         #"kMDItemFSName == "*foo\"bar*"cd && kMDItemFSName == "*a\*b\?c\\d*"cd"#,
     "buildStageBQuery debe escapar \", *, ? y \\ correctamente"
 )
+check(SpotlightQuery.maxCount(forQueryLength: 3) == 250, "maxCount para 3 caracteres debe ser 250")
+check(SpotlightQuery.maxCount(forQueryLength: 4) == 400, "maxCount para 4 caracteres debe ser 400")
+check(SpotlightQuery.maxCount(forQueryLength: 10) == 400, "maxCount para 10 caracteres debe ser 400")
+
+// MARK: - Medición de rendimiento del ranking (1 000 candidatos con caché precalculada)
+
+do {
+    let cache = CandidateAnalysisCache()
+    var synthetic: [SearchCandidate] = []
+    synthetic.reserveCapacity(1_000)
+
+    for i in 0..<1_000 {
+        let isApp = i < 100
+        let name: String
+        let path: String
+        switch i % 5 {
+        case 0:
+            name = "ProyectoInforme\(i).pdf"
+            path = "/Users/test/Documents/2026/\(name)"
+        case 1:
+            name = "preview_asset_\(i).png"
+            path = "/Users/test/Proyectos/web/assets/\(name)"
+        case 2:
+            name = "proto_handler_\(i).go"
+            path = "/Users/test/go/pkg/mod/example.com/pkg/\(name)"
+        case 3:
+            name = isApp ? "Programa \(i)" : "NotaMensual_\(i).md"
+            path = isApp ? "/Applications/Programa \(i).app" : "/Users/test/Notes/\(name)"
+        default:
+            name = "config_service_\(i).json"
+            path = "/Users/test/Library/Caches/\(name)"
+        }
+        synthetic.append(
+            SearchCandidate(
+                name: name,
+                fsName: name,
+                path: path,
+                isApp: isApp,
+                lastUsed: fixedNow.addingTimeInterval(-Double(i % 40) * 86_400),
+                useCount: i % 15
+            )
+        )
+    }
+
+    let usage = UsageSnapshot(
+        byQuery: ["pro": ["/Users/test/Documents/2026/ProyectoInforme0.pdf": UsageEntry(count: 3, lastUsed: fixedNow)]],
+        byPath: ["/Users/test/Documents/2026/ProyectoInforme0.pdf": UsageEntry(count: 5, lastUsed: fixedNow)]
+    )
+
+    // Calentar caché por ruta (simula el análisis precalculado en teclas sucesivas).
+    _ = Ranker.rank(candidates: synthetic, query: "p", usage: usage, now: fixedNow, cache: cache)
+
+    let iterations = 10
+    let start = CFAbsoluteTimeGetCurrent()
+    var lastCount = 0
+    for _ in 0..<iterations {
+        lastCount = Ranker.rank(candidates: synthetic, query: "pr", usage: usage, now: fixedNow, cache: cache).count
+    }
+    let avgMs = ((CFAbsoluteTimeGetCurrent() - start) * 1000.0) / Double(iterations)
+    print(String(format: "Medición Ranker (1 000 candidatos en caché): %.2f ms promedio (%d resultados)", avgMs, lastCount))
+    check(avgMs < 3.0, String(format: "Ranking de 1 000 candidatos debe tomar < 3 ms (tomó %.2f ms)", avgMs))
+}
 
 // MARK: - Integración SpotlightQuery ("SPEC" → docs/SPEC.md)
 

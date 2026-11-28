@@ -4,6 +4,19 @@ import Foundation
 /// Construcción y ejecución de consultas Spotlight en dos etapas mediante la API C `MDQuery` (sección 5.2).
 public enum SpotlightQuery {
     public static let defaultMaxCount = 400
+    // kMDItemUseCount no tiene constante pública en MDItem.h, pero Spotlight lo expone por nombre.
+    private static let useCountKey = "kMDItemUseCount"
+
+    /// Máximo de resultados adaptativo según el largo de la consulta (sección 5.2):
+    /// 3 caracteres → 250, 4 o más → 400.
+    public static func maxCount(forQueryLength length: Int) -> Int {
+        switch length {
+        case ...3:
+            return 250
+        default:
+            return defaultMaxCount
+        }
+    }
 
     /// Escapa `\`, `"`, `*` y `?` con barra invertida para predicados de `MDQuery`.
     public static func escapeToken(_ token: String) -> String {
@@ -57,6 +70,60 @@ public enum SpotlightQuery {
         return execute(queryString: queryString, maxCount: maxCount)
     }
 
+    /// Construye un candidato para una ruta conocida verificando existencia y leyendo metadatos de Spotlight.
+    /// Llamar en segundo plano (sección 5.5).
+    public static func candidate(forPath path: String) -> SearchCandidate? {
+        let standardizedPath = URL(fileURLWithPath: path).standardizedFileURL.path
+        let fileManager = FileManager.default
+        guard fileManager.fileExists(atPath: standardizedPath) else {
+            return nil
+        }
+
+        let attributeNames = [
+            kMDItemDisplayName,
+            kMDItemFSName,
+            kMDItemLastUsedDate,
+            useCountKey as CFString,
+            kMDItemContentType,
+        ] as CFArray
+
+        var rawAttrs: [String: Any] = [:]
+        if let item = MDItemCreate(kCFAllocatorDefault, standardizedPath as CFString),
+           let attrs = MDItemCopyAttributes(item, attributeNames) as? [String: Any] {
+            rawAttrs = attrs
+        }
+
+        let fsNameKey = kMDItemFSName as String
+        let displayNameKey = kMDItemDisplayName as String
+        let lastUsedKey = kMDItemLastUsedDate as String
+        let contentTypeKey = kMDItemContentType as String
+
+        let fsName = (rawAttrs[fsNameKey] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            ?? (standardizedPath as NSString).lastPathComponent
+        let rawDisplayName = (rawAttrs[displayNameKey] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            ?? fileManager.displayName(atPath: standardizedPath)
+        let contentType = rawAttrs[contentTypeKey] as? String
+        let isApp = contentType == "com.apple.application-bundle"
+            || standardizedPath.lowercased().hasSuffix(".app")
+        let lastUsed = rawAttrs[lastUsedKey] as? Date
+        let useCount = (rawAttrs[useCountKey] as? NSNumber)?.intValue
+
+        let visibleName = formatVisibleName(
+            displayName: rawDisplayName.isEmpty ? fsName : rawDisplayName,
+            fsName: fsName,
+            isApp: isApp
+        )
+
+        return SearchCandidate(
+            name: visibleName,
+            fsName: fsName,
+            path: standardizedPath,
+            isApp: isApp,
+            lastUsed: lastUsed,
+            useCount: useCount
+        )
+    }
+
     /// Ejecuta una consulta `MDQuery` síncrona y extrae los candidatos.
     public static func execute(
         queryString: String,
@@ -82,6 +149,7 @@ public enum SpotlightQuery {
             kMDItemDisplayName,
             kMDItemFSName,
             kMDItemLastUsedDate,
+            useCountKey as CFString,
             kMDItemContentType,
         ] as CFArray
 
@@ -109,6 +177,7 @@ public enum SpotlightQuery {
             let isApp = contentType == "com.apple.application-bundle"
                 || standardizedPath.lowercased().hasSuffix(".app")
             let lastUsed = rawAttrs[lastUsedKey] as? Date
+            let useCount = (rawAttrs[useCountKey] as? NSNumber)?.intValue
 
             let visibleName = formatVisibleName(
                 displayName: rawDisplayName,
@@ -122,7 +191,8 @@ public enum SpotlightQuery {
                     fsName: fsName,
                     path: standardizedPath,
                     isApp: isApp,
-                    lastUsed: lastUsed
+                    lastUsed: lastUsed,
+                    useCount: useCount
                 )
             )
         }
