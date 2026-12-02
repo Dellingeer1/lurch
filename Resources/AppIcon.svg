@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6A6D74"/><stop offset="1" stop-color="#2A2C31"/></linearGradient>
+    <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FAFBFC"/><stop offset="0.55" stop-color="#D3D6DB"/><stop offset="1" stop-color="#9EA3AB"/></linearGradient>
+    <linearGradient id="silverring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.5" stop-color="#C9CDD3"/><stop offset="1" stop-color="#8A8F97"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FBE6A2"/><stop offset="0.5" stop-color="#E2B54A"/><stop offset="1" stop-color="#A87A22"/></linearGradient>
+    <radialGradient id="lens" cx="0.38" cy="0.32" r="0.75"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.42"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.14"/></radialGradient>
+    <clipPath id="body"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+  </defs>
+  <rect x="104" y="116" width="816" height="816" rx="188" fill="#000" opacity="0.07"/>
+  <rect x="102" y="110" width="820" height="820" rx="187" fill="#000" opacity="0.09"/>
+  <rect x="101" y="105" width="822" height="822" rx="186" fill="#000" opacity="0.11"/>
+  <g clip-path="url(#body)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#bg)"/>
+    <rect x="101.5" y="101.5" width="821" height="821" rx="184" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="3"/>
+    <g transform="translate(512 540) scale(1.12) translate(-512 -540)">
+    <g fill="#000" opacity="0.30" transform="translate(0,14)">
+      <path d="M512 556 C486 530 446 522 414 530 C380 538 356 556 334 552 C314 548 304 530 312 510 C290 530 292 566 320 584 C352 604 404 606 448 598 C480 592 500 584 512 578 C524 584 544 592 576 598 C620 606 672 604 704 584 C732 566 734 530 712 510 C720 530 710 548 690 552 C668 556 644 538 610 530 C578 522 538 530 512 556 Z"/>
+      <path d="M512 752 L404 702 Q386 752 404 802 Z M512 752 L620 702 Q638 752 620 802 Z"/>
+      <circle cx="608" cy="372" r="108" fill="none" stroke="#000" stroke-width="36"/>
+    </g>
+    <path d="M512 556 C486 530 446 522 414 530 C380 538 356 556 334 552 C314 548 304 530 312 510 C290 530 292 566 320 584 C352 604 404 606 448 598 C480 592 500 584 512 578 C524 584 544 592 576 598 C620 606 672 604 704 584 C732 566 734 530 712 510 C720 530 710 548 690 552 C668 556 644 538 610 530 C578 522 538 530 512 556 Z" fill="url(#silver)" stroke="#8C9199" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M512 752 L404 702 Q386 752 404 802 Z" fill="url(#silver)" stroke="#8C9199" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M512 752 L620 702 Q638 752 620 802 Z" fill="url(#silver)" stroke="#8C9199" stroke-width="5" stroke-linejoin="round"/>
+    <rect x="484" y="724" width="56" height="56" rx="15" fill="url(#silver)" stroke="#8C9199" stroke-width="5"/>
+    <circle cx="608" cy="372" r="108" fill="url(#lens)"/>
+    <circle cx="608" cy="372" r="108" fill="none" stroke="url(#gold)" stroke-width="36"/>
+    <circle cx="608" cy="372" r="126" fill="none" stroke="#3A3C40" stroke-opacity="0.45" stroke-width="2"/>
+    <circle cx="608" cy="372" r="90" fill="none" stroke="#3A3C40" stroke-opacity="0.45" stroke-width="2"/>
+    <path d="M546 334 Q560 298 598 288" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" opacity="0.8"/>
+    </g>
+  </g>
+</svg>

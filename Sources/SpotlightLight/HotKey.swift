@@ -1,22 +1,31 @@
 import Carbon.HIToolbox
 import Foundation
 
-/// Registro global de ⌘Space usando Carbon (`RegisterEventHotKey`) sin requerir permisos de Accesibilidad.
+/// Registro global de atajos usando Carbon (`RegisterEventHotKey`) sin requerir permisos de Accesibilidad.
 @MainActor
 final class HotKey {
     private static let signature: OSType = 0x5350_4C54 // 'SPLT'
-    private static let identifier: UInt32 = 1
 
-    private let hotKeyID = EventHotKeyID(signature: signature, id: identifier)
+    private let keyCode: UInt32
+    private let modifiers: UInt32
+    private let hotKeyID: EventHotKeyID
     private let onPress: @MainActor () -> Void
     private var hotKeyRef: EventHotKeyRef?
     private var eventHandlerRef: EventHandlerRef?
 
-    init(onPress: @escaping @MainActor () -> Void) {
+    init(
+        keyCode: UInt32,
+        modifiers: UInt32,
+        id: UInt32,
+        onPress: @escaping @MainActor () -> Void
+    ) {
+        self.keyCode = keyCode
+        self.modifiers = modifiers
+        self.hotKeyID = EventHotKeyID(signature: Self.signature, id: id)
         self.onPress = onPress
     }
 
-    /// Instala el manejador de eventos y registra ⌘Space (modo no exclusivo).
+    /// Instala el manejador de eventos y registra el atajo configurado (modo no exclusivo).
     /// Devuelve `noErr` (0) si tuvo éxito o el código `OSStatus` del error.
     func register() -> OSStatus {
         unregister()
@@ -73,8 +82,8 @@ final class HotKey {
 
         var registeredHotKey: EventHotKeyRef?
         let registerStatus = RegisterEventHotKey(
-            UInt32(kVK_Space),
-            UInt32(cmdKey),
+            keyCode,
+            modifiers,
             hotKeyID,
             GetApplicationEventTarget(),
             OptionBits(0),

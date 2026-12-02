@@ -8,6 +8,7 @@ import SpotlightLightCore
 final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
     var onQueryChange: ((String) -> Void)?
     var onHeightChange: ((CGFloat) -> Void)?
+    var onImmediateHeightChange: ((CGFloat) -> Void)?
     var onEscape: (() -> Void)?
     var onQuit: (() -> Void)?
     var onOpen: ((SearchCandidate) -> Void)?
@@ -23,6 +24,7 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
     private let inlineHintLabel = NSTextField(labelWithString: Theme.inlineHintSuffix)
     private let topResultIconView = NSImageView()
     private let separatorView = NSView()
+    private let appGridView = AppGridView()
     private let scrollView = NSScrollView()
     private let tableView = NSTableView()
     private let selectionPillView = SelectionPillView()
@@ -34,7 +36,7 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
     private var results: [RankedResult] = []
     private var selectedIndex: Int?
     private var pendingFadeInPaths = Set<String>()
-    private var displayedPanelHeight: CGFloat = Theme.panelHeight(forResultCount: 0)
+    private var displayedPanelHeight: CGFloat = Theme.gridPanelHeight
     private var pendingShrinkTask: Task<Void, Never>?
 
     // Estado de autocompletado en línea: `typedQuery` es siempre la única fuente de consulta.
@@ -43,12 +45,16 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
     private var lastEditWasInsertion = false
     private var isApplyingAutocomplete = false
 
+    private var isShowingAppGrid: Bool {
+        typedQuery.isEmpty
+    }
+
     override func loadView() {
         let initialFrame = NSRect(
             x: 0,
             y: 0,
             width: Theme.panelWidth,
-            height: Theme.panelHeight(forResultCount: 0)
+            height: Theme.gridPanelHeight
         )
 
         rootView.frame = initialFrame
@@ -59,10 +65,12 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
 
         configureTopBar()
         configureSeparator()
+        configureAppGrid()
         configureResultsList()
 
         containerView.addSubview(topBarView)
         containerView.addSubview(separatorView)
+        containerView.addSubview(appGridView)
         containerView.addSubview(scrollView)
 
         let heightConstraint = scrollView.heightAnchor.constraint(equalToConstant: 0)
@@ -79,6 +87,11 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
             separatorView.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
             separatorView.heightAnchor.constraint(equalToConstant: Theme.separatorHeight),
 
+            appGridView.topAnchor.constraint(equalTo: separatorView.bottomAnchor),
+            appGridView.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
+            appGridView.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
+            appGridView.heightAnchor.constraint(equalToConstant: Theme.gridContentHeight),
+
             scrollView.topAnchor.constraint(equalTo: separatorView.bottomAnchor, constant: Theme.resultsTopSpacing),
             scrollView.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
@@ -89,11 +102,15 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
         view = rootView
     }
 
+    /// Actualiza el contenido en memoria de la cuadrícula de apps (solo recarga si cambió).
+    func updateAppGrid(_ content: AppGridContent) {
+        appGridView.updateContent(content)
+    }
+
     /// Limpia campo, autocompletado y lista antes de mostrar el panel (opcionalmente precarga `initialQuery`).
     func resetForPresentation(initialQuery: String = "") {
         pendingShrinkTask?.cancel()
         pendingShrinkTask = nil
-        displayedPanelHeight = Theme.panelHeight(forResultCount: 0)
 
         isApplyingAutocomplete = true
         searchField.stringValue = initialQuery
@@ -110,10 +127,21 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
         tableView.reloadData()
 
         selectionPillView.isHidden = true
-        separatorView.isHidden = true
         scrollView.isHidden = true
         resultsHeightConstraint?.constant = 0
         updateTopResultIcon(nil)
+
+        if initialQuery.isEmpty {
+            displayedPanelHeight = Theme.gridPanelHeight
+            appGridView.resetForPresentation()
+            appGridView.isHidden = false
+            separatorView.isHidden = false
+        } else {
+            displayedPanelHeight = Theme.panelHeight(forResultCount: 0)
+            appGridView.clearSelection()
+            appGridView.isHidden = true
+            separatorView.isHidden = true
+        }
     }
 
     /// Cancela tareas diferidas (como el encogimiento pendiente) al ocultar el panel.
@@ -134,6 +162,17 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
     /// Actualiza los resultados sin parpadeo: actualiza todas las filas con vista (`enumerateAvailableRowViews`),
     /// aplica fade-in de 60 ms a las nuevas y mantiene altura estable hasta el resultado final o 300 ms.
     func updateResults(_ newResults: [RankedResult], preserveSelection: Bool, isFinal: Bool = true) {
+        if isShowingAppGrid {
+            if !results.isEmpty || selectedIndex != nil {
+                results = []
+                selectedIndex = nil
+                tableView.reloadData()
+            }
+            selectionPillView.isHidden = true
+            updateTopResultIcon(nil)
+            return
+        }
+
         let oldResults = results
         let oldPaths = oldResults.map(\.candidate.path)
         let oldPathSet = Set(oldPaths)
@@ -237,7 +276,7 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
                     } catch {
                         return
                     }
-                    guard let self, !Task.isCancelled else { return }
+                    guard let self, !Task.isCancelled, !self.isShowingAppGrid else { return }
                     self.pendingShrinkTask = nil
                     let currentCount = self.results.count
                     self.applyPanelHeight(
@@ -281,6 +320,10 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
         if modifiers == .command, chars == "q" {
             onQuit?()
             return true
+        }
+
+        if isShowingAppGrid {
+            return handleGridKeyDown(event, modifiers: modifiers, chars: chars)
         }
 
         // Tab (48) o → (124) con autocompletado visible → aceptar autocompletado
@@ -388,6 +431,93 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
         return false
     }
 
+    /// Teclado específico del modo cuadrícula de apps (sección 13.3).
+    private func handleGridKeyDown(
+        _ event: NSEvent,
+        modifiers: NSEvent.ModifierFlags,
+        chars: String
+    ) -> Bool {
+        // Tab no hace nada en modo cuadrícula (mantiene el foco en el campo).
+        if event.keyCode == 48, modifiers.isEmpty {
+            return true
+        }
+
+        // Flechas 2D y ⌃N / ⌃P
+        if (event.keyCode == 126 && modifiers.isEmpty) || (modifiers == .control && chars == "p") {
+            appGridView.moveSelection(.up)
+            return true
+        }
+        if (event.keyCode == 125 && modifiers.isEmpty) || (modifiers == .control && chars == "n") {
+            appGridView.moveSelection(.down)
+            return true
+        }
+        if event.keyCode == 123, modifiers.isEmpty {
+            appGridView.moveSelection(.left)
+            return true
+        }
+        if event.keyCode == 124, modifiers.isEmpty {
+            appGridView.moveSelection(.right)
+            return true
+        }
+
+        // ↩ / ⌘↩ → abrir o mostrar en Finder la app seleccionada
+        if event.keyCode == 36 || event.keyCode == 76 {
+            if modifiers == .command {
+                if let candidate = appGridView.selectedCandidate() {
+                    onRevealInFinder?(candidate)
+                }
+                return true
+            }
+            if modifiers.isEmpty {
+                if let candidate = appGridView.selectedCandidate() {
+                    onOpen?(candidate)
+                }
+                return true
+            }
+        }
+
+        // ⌘C → copiar ruta de la app seleccionada
+        if modifiers == .command, chars == "c" {
+            if let candidate = appGridView.selectedCandidate() {
+                onCopyPath?(candidate)
+            }
+            return true
+        }
+
+        // ⌘1…⌘6 → abrir la frecuente N (sin indicadores visuales)
+        if modifiers == .command, chars.count == 1, let digit = Int(chars), (1...9).contains(digit) {
+            if digit <= AppGrid.maxFrequentCount, let candidate = appGridView.frequentCandidate(at: digit - 1) {
+                onOpen?(candidate)
+            }
+            return true
+        }
+
+        // Atajos estándar de edición en el campo vacío (p. ej. ⌘V para pegar una consulta)
+        if modifiers == .command, let editor = searchField.currentEditor() {
+            switch chars {
+            case "a":
+                editor.selectAll(nil)
+                return true
+            case "v":
+                lastEditWasInsertion = true
+                editor.paste(nil)
+                return true
+            case "x":
+                lastEditWasInsertion = false
+                editor.cut(nil)
+                return true
+            case "z":
+                lastEditWasInsertion = false
+                editor.undoManager?.undo()
+                return true
+            default:
+                break
+            }
+        }
+
+        return false
+    }
+
     // MARK: - NSTextFieldDelegate
 
     func controlTextDidChange(_ obj: Notification) {
@@ -405,6 +535,40 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
         completedText = nil
         hideInlineHint()
         typedQuery = newText
+
+        if typedQuery.isEmpty {
+            // Volver a la cuadrícula en el mismo frame: sin selección, scroll arriba y alto 526 pt al instante.
+            pendingShrinkTask?.cancel()
+            pendingShrinkTask = nil
+
+            results = []
+            selectedIndex = nil
+            tableView.reloadData()
+            selectionPillView.isHidden = true
+            scrollView.isHidden = true
+            resultsHeightConstraint?.constant = 0
+            updateTopResultIcon(nil)
+
+            appGridView.resetForPresentation()
+            appGridView.isHidden = false
+            separatorView.isHidden = false
+
+            displayedPanelHeight = Theme.gridPanelHeight
+            if let onImmediateHeightChange {
+                onImmediateHeightChange(Theme.gridPanelHeight)
+            } else {
+                onHeightChange?(Theme.gridPanelHeight)
+            }
+
+            onQueryChange?(typedQuery)
+            return
+        }
+
+        // Cambio inmediato de cuadrícula a lista en el mismo frame, sin animación de cruce.
+        if !appGridView.isHidden {
+            appGridView.clearSelection()
+            appGridView.isHidden = true
+        }
 
         // Siempre se busca únicamente lo escrito por el usuario, nunca el texto autocompletado.
         onQueryChange?(typedQuery)
@@ -721,7 +885,15 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
         separatorView.translatesAutoresizingMaskIntoConstraints = false
         separatorView.wantsLayer = true
         separatorView.layer?.backgroundColor = Theme.separatorColor.cgColor
-        separatorView.isHidden = true
+        separatorView.isHidden = false
+    }
+
+    private func configureAppGrid() {
+        appGridView.translatesAutoresizingMaskIntoConstraints = false
+        appGridView.onOpen = { [weak self] candidate in
+            self?.onOpen?(candidate)
+        }
+        appGridView.isHidden = false
     }
 
     private func configureResultsList() {
@@ -799,7 +971,7 @@ private final class RoundedPanelSurfaceView: NSView {
 
 /// Fondo de selección redondeado con color fijo `#DADADC`.
 @MainActor
-private final class SelectionPillView: NSView {
+final class SelectionPillView: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true

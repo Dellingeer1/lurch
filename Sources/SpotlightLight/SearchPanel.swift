@@ -94,7 +94,7 @@ final class SearchPanel: NSPanel {
 
     /// Cambia el alto del panel creciendo o encogiendo hacia abajo sin mover el borde superior.
     /// Usa `NSAnimationContext` + `animator().setFrame` (90 ms ease-out), nunca `setFrame(animate: true)`.
-    func updateHeight(_ height: CGFloat) {
+    func updateHeight(_ height: CGFloat, animated: Bool = true) {
         guard abs(currentTargetHeight - height) > 0.5 else { return }
         currentTargetHeight = height
 
@@ -103,7 +103,7 @@ final class SearchPanel: NSPanel {
         nextFrame.size.height = height
         nextFrame.origin.y = round(topY - height)
 
-        guard Theme.animationsEnabled, isVisible else {
+        guard Theme.animationsEnabled, animated, isVisible else {
             setFrame(nextFrame, display: true, animate: false)
             invalidateShadow()
             return

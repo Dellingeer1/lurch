@@ -1,9 +1,10 @@
 import AppKit
+import Carbon.HIToolbox
 import os
 import ServiceManagement
 import SpotlightLightCore
 
-/// Coordina el ciclo de vida de la app, el atajo global, la búsqueda, el login item y la visibilidad del panel.
+/// Coordina el ciclo de vida de la app, los atajos globales, la búsqueda, el login item y la visibilidad del panel.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let logger = Logger(subsystem: "local.spotlight-light", category: "app")
@@ -13,7 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let unregisterLoginItem: Bool
     private let launchQuery: String?
 
-    private var hotKey: HotKey?
+    private var searchHotKey: HotKey?
+    private var appsGridHotKey: HotKey?
     private lazy var searchController = SearchController(debugMode: debugMode)
     private let searchViewController = SearchViewController()
     private lazy var panel: SearchPanel = {
@@ -62,12 +64,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             searchController.refreshAppCatalog()
         }
 
-        let hotKey = HotKey { [weak self] in
+        let searchHotKey = HotKey(
+            keyCode: UInt32(kVK_Space),
+            modifiers: UInt32(cmdKey),
+            id: 1
+        ) { [weak self] in
             self?.togglePanel()
         }
-        let status = hotKey.register()
+        let status = searchHotKey.register()
         if status == noErr {
-            self.hotKey = hotKey
+            self.searchHotKey = searchHotKey
             logger.info("Atajo ⌘Space registrado")
         } else if showOnLaunch {
             logger.error("No se pudo registrar ⌘Space (OSStatus \(status)); continuando por --show")
@@ -76,6 +82,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             showHotKeyConflictAlert()
             NSApp.terminate(nil)
             return
+        }
+
+        // Segundo atajo: F18 sin modificadores para abrir la cuadrícula de apps (sección 12).
+        let appsGridHotKey = HotKey(
+            keyCode: UInt32(kVK_F18),
+            modifiers: 0,
+            id: 2
+        ) { [weak self] in
+            self?.openAppsGrid()
+        }
+        let appsStatus = appsGridHotKey.register()
+        if appsStatus == noErr {
+            self.appsGridHotKey = appsGridHotKey
+            logger.info("Atajo F18 registrado (abre Apps.app)")
+        } else {
+            logger.error("No se pudo registrar F18 (OSStatus \(appsStatus))")
         }
 
         if showOnLaunch {
@@ -91,7 +113,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         removeGlobalClickMonitor()
         searchController.cancelSearch()
-        hotKey?.unregister()
+        searchHotKey?.unregister()
+        appsGridHotKey?.unregister()
     }
 
     func windowDidResignKey(_ notification: Notification) {
@@ -112,8 +135,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         searchController.cancelSearch()
         searchController.refreshAppCatalog()
 
+        let initialHeight = initialQuery.isEmpty
+            ? Theme.gridPanelHeight
+            : Theme.panelHeight(forResultCount: 0)
         searchViewController.resetForPresentation(initialQuery: initialQuery)
-        panel.positionOnActiveScreen(height: Theme.panelHeight(forResultCount: 0))
+        panel.positionOnActiveScreen(height: initialHeight)
         // Panel non-activating: se muestra sobre cualquier espacio y toma el foco de teclado
         // sin activar la app, para devolver el foco automáticamente a la app anterior al ocultarse.
         lastPanelShowTime = CFAbsoluteTimeGetCurrent()
@@ -151,12 +177,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 isFinal: isFinal
             )
         }
+        searchController.onAppGridChange = { [weak self] content in
+            self?.searchViewController.updateAppGrid(content)
+        }
 
         searchViewController.onQueryChange = { [weak self] query in
             self?.searchController.updateQuery(query)
         }
         searchViewController.onHeightChange = { [weak self] height in
-            self?.panel.updateHeight(height)
+            self?.panel.updateHeight(height, animated: true)
+        }
+        searchViewController.onImmediateHeightChange = { [weak self] height in
+            self?.panel.updateHeight(height, animated: false)
         }
         searchViewController.onEscape = { [weak self] in
             self?.hidePanel()
@@ -180,19 +212,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         hidePanel()
         let url = URL(fileURLWithPath: candidate.path)
         if candidate.isApp || url.pathExtension.lowercased() == "app" {
-            // Abrir apps con openApplication y addsToRecentItems=false (sección 10.1).
-            let configuration = NSWorkspace.OpenConfiguration()
-            configuration.addsToRecentItems = false
-            NSWorkspace.shared.openApplication(at: url, configuration: configuration) { [logger] _, error in
-                if let error {
-                    logger.error(
-                        "No se pudo abrir la app \(url.path, privacy: .public): \(error.localizedDescription, privacy: .public)"
-                    )
-                }
-            }
+            openApplication(at: url)
         } else {
             NSWorkspace.shared.open(url)
         }
+    }
+
+    private func openApplication(at url: URL) {
+        // Abrir apps con openApplication y addsToRecentItems=false (sección 10.1).
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.addsToRecentItems = false
+        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { [logger] _, error in
+            if let error {
+                logger.error(
+                    "No se pudo abrir la app \(url.path, privacy: .public): \(error.localizedDescription, privacy: .public)"
+                )
+            }
+        }
+    }
+
+    private func openAppsGrid() {
+        let appsURL = URL(fileURLWithPath: "/System/Applications/Apps.app")
+        guard FileManager.default.fileExists(atPath: appsURL.path) else {
+            logger.error("No se encontró \(appsURL.path, privacy: .public); omitiendo atajo F18")
+            return
+        }
+        openApplication(at: appsURL)
     }
 
     private func revealCandidateInFinder(_ candidate: SearchCandidate) {

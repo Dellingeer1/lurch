@@ -60,7 +60,7 @@ Los nombres de archivo son orientativos; lo importante es la separación Core / 
 - `NSPanel` con `styleMask [.borderless, .nonactivatingPanel]`, `canBecomeKey` = true, `isFloatingPanel` = true, `hidesOnDeactivate` = false, `collectionBehavior [.canJoinAllSpaces, .fullScreenAuxiliary]`, nivel suficiente para verse sobre apps a pantalla completa.
 - La idea es que el panel reciba el teclado **sin activar la app**, para que el foco vuelva solo a la app anterior al cerrarlo. Si en la práctica el campo no recibe teclado, el plan B es `NSApp.activate()` al mostrar y `NSApp.hide(nil)` al ocultar. Documenta cuál quedó.
 - ⌘Space alterna: si está visible, lo oculta.
-- Al mostrarse: aparece en la pantalla donde está el mouse, centrado en horizontal, con el borde superior al 22 % del alto de `visibleFrame`. Crece hacia abajo; el borde superior no se mueve. El campo queda vacío y con foco.
+- Al mostrarse: aparece en la pantalla donde está el mouse, centrado en horizontal, con el borde superior al 22 % del alto de `visibleFrame`. Crece hacia abajo; el borde superior no se mueve. El campo queda vacío y con foco, y debajo aparece la **cuadrícula de apps** (sección 13).
 - Se oculta con Esc, al hacer clic fuera (`windowDidResignKey` y además un monitor global de clics como respaldo) y justo antes de ejecutar cualquier acción.
 
 ### Diseño: estilo del Spotlight de macOS 26
@@ -105,7 +105,7 @@ Al escribir "p" y luego "r", la fase instantánea trae pocas filas (solo apps y 
 
 ## 5. Búsqueda
 
-Todo el texto se compara normalizado: minúsculas, sin diacríticos (`folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)`), separado en tokens por espacios. Consulta vacía → sin resultados.
+Todo el texto se compara normalizado: minúsculas, sin diacríticos (`folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)`), separado en tokens por espacios. Consulta vacía → no se busca nada: el panel muestra la cuadrícula de apps (sección 13).
 
 ### 5.1 Apps (instantáneo, en memoria)
 - Carpetas: `/Applications`, `/Applications/Utilities`, `/System/Applications`, `/System/Applications/Utilities`, `~/Applications`, y además `/System/Library/CoreServices/Finder.app`. Bajar un nivel en subcarpetas que no sean `.app` (por ejemplo `/Applications/Setapp/`). No entrar dentro de los `.app`.
@@ -222,7 +222,9 @@ Con el mouse: clic selecciona, doble clic abre.
 4. (detalle histórico) **Aspecto y animaciones de Spotlight** (interfaz). Archivos: `SearchPanel.swift`, `SearchViewController.swift`, `ResultRowView.swift`, `Theme.swift` y los nuevos de interfaz (p. ej. `IconCache.swift`). Incluye la sección 4 (diseño, autocompletado, animaciones), la caché de íconos de 5.4 y la tecla Tab/→ de la sección 7.
 3. ✅ **Aciertos y velocidad** (incluye 3.1).
 4. ✅ **Aspecto y animaciones de Spotlight** (incluye 4.1 y 4.2).
-5. **Instalación y uso diario:** sección 10.
+5. ✅ **Instalación y uso diario:** sección 10.
+6. **Ícono y tecla fn+F4:** secciones 11 y 12.
+7. **Cuadrícula de apps:** sección 13.
 
 Estado: la fase 3 está hecha. Faltan tres correcciones del motor (fase 3.1): importar `filecache` de Alfred (6.1), las excepciones de la penalización por `Library` (6) y la política de carga de elementos conocidos (5.5).
 
@@ -251,7 +253,7 @@ Al abrir una app con `NSWorkspace.shared.open(url)`, macOS (LaunchServices, dent
 
 ### 10.2 Firma estable
 Con la firma ad-hoc (`codesign --sign -`) cada compilación cambia la firma, y macOS ata los permisos (p. ej. "Gestión de apps") a la firma, así que se pierden en cada compilación.
-- `scripts/install.sh` firma con la identidad **`Spotlight Light Local`** (certificado autofirmado de firma de código, que el usuario crea una vez en Acceso a Llaveros). Si `codesign --sign "Spotlight Light Local"` falla porque la identidad no existe, usa ad-hoc y avisa cómo crear el certificado. **No usar el comando `security`**: basta con intentar `codesign` y mirar el código de salida.
+- `scripts/install.sh` firma con la identidad de la variable `SIGN_IDENTITY`, por defecto **`Dellingeer`**: un certificado autofirmado de firma de código, **genérico, para todas las apps personales del usuario** (certificado autofirmado de firma de código, que el usuario crea una vez en Acceso a Llaveros). Si `codesign --sign "$SIGN_IDENTITY"` falla porque la identidad no existe, usa ad-hoc y avisa cómo crear el certificado. **No usar el comando `security`**: basta con intentar `codesign` y mirar el código de salida.
 - `scripts/build.sh` (desarrollo) sigue con ad-hoc.
 
 ### 10.3 `scripts/install.sh`
@@ -267,3 +269,75 @@ Con la firma ad-hoc (`codesign --sign -`) cada compilación cambia la firma, y m
 
 ### 10.5 `scripts/uninstall.sh`
 Cierra la app, ejecuta la instalada con `--unregister-login-item` y borra `~/Applications/Spotlight Light.app`. **Conserva** `~/Library/Application Support/spotlight-light/` salvo que se pase `--purge`.
+
+## 11. Ícono: el mayordomo
+
+**Fuente del diseño: `Resources/AppIcon.svg`** (1024 × 1024, vectorial). Lo diseñó Claude a pedido del usuario, después de dos versiones dibujadas por código que no le gustaron. **Los cambios de diseño se hacen editando el SVG**, no el script.
+- **Diseño actual (simple, "aire de mayordomo"):** inspirado en la sobriedad del ícono de Acceso a Llaveros. Lleva un cuerpo de ícono de macOS grafito (degradado `#6A6D74` → `#2A2C31`, con un bisel claro sutil) y **solo tres piezas metálicas** que juntas forman la cara de un caballero: **monóculo dorado** con lente de vidrio y brillo (el acento: buscar), **bigote de manubrio** plateado y **pajarita** plateada. Las sombras son copias desplazadas al 30 %, sin desenfoque. No hay caricatura ni personaje: el usuario descartó dos versiones de caricatura, una tipo Jenkins entre ellas. La variante "todo plateado" quedó como alternativa: se obtiene cambiando el trazo del anillo de `url(#gold)` a `url(#silverring)`.
+- `scripts/make-icon.swift` dibuja el SVG con `NSImage` (sin dependencias) en todos los tamaños del iconset, arma **`Resources/AppIcon.icns`** con `iconutil` y deja la vista previa en `build/AppIcon-preview.png`. Uso: `swift scripts/make-icon.swift` desde la raíz.
+- `Info.plist`: `CFBundleIconFile` = `AppIcon`. `build.sh` copia el `.icns` al bundle.
+- Requisito de lectura: a 32 px tiene que distinguirse el monóculo dorado sobre el grafito, con el bigote y la pajarita debajo.
+
+## 12. Tecla de Apps: fn+F4
+
+El usuario tiene activado "Usar F1, F2… como teclas de función estándar" (`com.apple.keyboard.fnState = 1`). Por eso **fn+F4** activa la tecla especial de la lupa (uso HID de consumidor `0xC00000221`, "AC Search"), que abre el Spotlight de macOS. Quiere que **fn+F4 abra la cuadrícula de apps**: en macOS 26 es `/System/Applications/Apps.app`, porque Launchpad ya no existe.
+- **Reasignación con `hidutil`:** la tecla de la lupa (`0xC00000221`) pasa a **F18** (`0x70000006D`), una tecla que no existe en el teclado y no choca con nada. F4 sin fn sigue siendo F4. Hoy no hay ninguna reasignación (`UserKeyMapping` = null) ni Karabiner.
+  - Persistencia: LaunchAgent `~/Library/LaunchAgents/local.spotlight-light.keymap.plist` con `RunAtLoad`, que ejecuta `/usr/bin/hidutil property --set '{"UserKeyMapping":[{"HIDKeyboardModifierMappingSrc":0xC00000221,"HIDKeyboardModifierMappingDst":0x70000006D}]}'`.
+  - `install.sh` lo instala y lo aplica en el momento, **solo** si instala en `~/Applications` o `/Applications` (igual que el login item). Con `INSTALL_DIR` de prueba no toca nada.
+  - `uninstall.sh` borra el LaunchAgent y, si la reasignación vigente es exactamente la nuestra, la limpia (`UserKeyMapping` = `[]`).
+- **En la app:** un segundo atajo de Carbon, **F18 sin modificadores**, que abre `Apps.app` con `openApplication` y `addsToRecentItems = false`. Si `Apps.app` no existe, se registra en el log y no se hace nada. `HotKey` se generaliza (tecla, modificadores e id por instancia) sin duplicar código. Si no se puede registrar F18, solo se registra en el log; no hay alerta.
+- **Prohibido en pruebas automáticas:** abrir `Apps.app`, simular teclas o aplicar `hidutil`. Eso lo prueba el usuario. Las pruebas solo comprueban en el log que F18 quedó registrado.
+
+## 13. Cuadrícula de apps (fase 7)
+
+Con el campo vacío, el panel muestra las apps en cuadrícula, como la vista Apps de macOS 26 (`Apps.app`), pero sin lo que sobra: **sin pestañas de categorías, sin menú "…" y sin otro campo de búsqueda**. El campo de arriba sigue siendo el de siempre. En cuanto se escribe la primera letra, la cuadrícula desaparece y se ven los resultados de apps y archivos como hasta ahora. Si se borra todo, vuelve la cuadrícula. Es lo que tiene Apps y le falta a nuestro buscador (ver apps sin escribir), sin perder lo que Apps no tiene (buscar archivos).
+
+### 13.1 Contenido
+- **Fila 1, "frecuentes":** las 6 apps que más se usan, en orden de uso (la más usada a la izquierda). Debajo va una línea separadora como la de la lista (`#DCDCDE`, 1 pt, con 20 pt de margen a cada lado).
+- **Resto:** **todas** las apps del catálogo (5.1) en orden alfabético por nombre visible (`localizedStandardCompare`, así "Ajedrez" va antes de "App Store" y no importan mayúsculas ni tildes). Las frecuentes también aparecen en su lugar alfabético, igual que en Apps.
+- **Se excluye** Spotlight Light (su propio bundle id). Lo demás del catálogo entra tal cual.
+- **Uso de cada app:** se combinan dos fuentes, sin pedir permisos nuevos:
+  - Spotlight: `kMDItemUseCount` y `kMDItemLastUsedDate`. macOS los actualiza cada vez que se abre una app, venga de donde venga (Dock, Finder o este panel). Ejemplo medido: WhatsApp 2657, Obsidian 965, Ghostty 768. Se obtienen con **una sola** consulta `MDQuery` sincrónica, `kMDItemContentType == "com.apple.application-bundle"` (unos 350 resultados en ~15 ms), en la cola del catálogo, justo después de cada escaneo de apps. Se cruza por ruta y se guarda en `SearchCandidate.useCount` y `lastUsed` de cada app (campos que ya existen). Si la consulta falla, se sigue sin esos datos.
+  - `UsageStore.byPath` (elecciones en este panel más lo importado de Alfred).
+- **Puntaje de frecuentes** (función pura en Core, probada en `CoreChecks`):
+  - `usos = max(useCount de Spotlight, count de UsageStore)`
+  - `último = el más reciente de los dos lastUsed`
+  - `puntaje = log2(1 + usos) × peso(último)`, con peso 1,0 si la última apertura fue hace ≤ 1 día, 0,7 si fue hace ≤ 7 días, 0,4 si fue hace ≤ 30 días, 0,15 si fue antes y 0 si no hay datos.
+  - Desempate por nombre. Una app con puntaje 0 no entra en frecuentes (puede haber menos de 6).
+- Archivo nuevo en Core, `AppGrid.swift`: `AppGrid.content(apps:usage:now:excludingBundlePath:) -> AppGridContent`, donde `AppGridContent` es `Equatable` y tiene `frequent: [SearchCandidate]` y `all: [SearchCandidate]`. Se prueba en `CoreChecks`: orden alfabético con tildes y mayúsculas; mezcla de las dos fuentes; peso por antigüedad (una app muy usada hace un año queda bajo una usada hoy); máximo 6; exclusión de la propia app; sin datos → frecuentes vacío.
+
+### 13.2 Diseño
+Mismo panel, mismos colores y mismo ancho (**640 pt**). La vista Apps de macOS mide unos 840 pt de ancho; la nuestra no cambia de ancho al pasar de cuadrícula a resultados, solo de alto. Constantes en `Theme.swift`:
+
+| Elemento | Valor |
+|---|---|
+| Columnas | 6. Celda de 100 × 96 pt, con 20 pt de margen lateral (20 + 6 × 100 + 20 = 640) |
+| Ícono | 56 × 56 pt, centrado en horizontal, a 10 pt del borde superior de la celda |
+| Nombre | 12 pt regular, `#1D1D1F`, una línea centrada, truncada al final ("Configuración d…"), 6 pt bajo el ícono, con 6 pt de margen a cada lado de la celda |
+| Separador bajo la barra | El mismo de la lista, visible siempre que se vea la cuadrícula |
+| Margen | 10 pt sobre la fila de frecuentes. Separador de frecuentes con 8 pt arriba y 8 pt abajo |
+| Selección | El mismo fondo de la lista (`#DADADC`, esquinas de 12 pt) del tamaño de la celda, inset 2 pt. Se desliza con la misma animación de 80 ms |
+| Alto del panel con cuadrícula | **526 pt**, igual que la lista con 8 filas. Así, al escribir, el panel no salta de golpe. Queda visible la fila de frecuentes y algo más de 3 filas del resto; se nota que hay scroll. La cuadrícula ocupa todo lo que hay bajo el separador de la barra |
+| Scroll | Vertical, con scroller *overlay* y sin rebote horizontal. Vuelve arriba cada vez que se abre el panel |
+| Barra de búsqueda | Sin cambios. Placeholder "Buscar apps y archivos". Sin ícono a la derecha mientras se ve la cuadrícula |
+
+- Con frecuentes vacío (sin datos), no hay fila de frecuentes ni separador: la cuadrícula empieza directamente con todas las apps.
+
+### 13.3 Comportamiento y teclado
+- **Selección inicial: ninguna.** Así, ⌘Space seguido de ↩ por accidente no abre nada. La primera flecha (↓, →, ↑ o ←) selecciona la primera frecuente (o la primera app si no hay frecuentes).
+- **Flechas:** mueven la selección en 2D. ↓ pasa a la misma columna de la fila siguiente (de la fila de frecuentes a la primera fila del resto). Si la fila siguiente es más corta, va a su última celda. → y ← avanzan y retroceden en orden de lectura (al llegar al borde, pasan a la fila siguiente o anterior). ⌃N y ⌃P equivalen a ↓ y ↑. La selección siempre queda visible (scroll automático).
+- **↩** abre la app seleccionada. **⌘↩** la muestra en Finder. **⌘C** copia su ruta. Las tres hacen lo mismo que en la lista (incluido `recordSelection` y ocultar el panel).
+- **⌘1…⌘6** abren la frecuente N. Sin indicadores visuales: los atajos no se muestran.
+- **Tab** no hace nada. **Esc**, **⌘Q** y clic fuera funcionan como siempre.
+- **Mouse:** un clic abre la app, como en Apps y Launchpad. El scroll con trackpad o rueda funciona.
+- **Escribir:** cualquier carácter pasa a los resultados de búsqueda. El cambio es inmediato: la cuadrícula se oculta y la lista se pinta en el mismo frame, sin animación de cruce. El alto se ajusta con las reglas de la sección 4, "Altura estable". Al borrar hasta dejar el campo vacío, se ve de nuevo la cuadrícula (sin selección y con el scroll arriba), y el panel vuelve a 526 pt al instante.
+- `--show` sin `--query` abre con la cuadrícula. `--show --query x` abre con resultados, como hoy.
+- **Abrir desde la cuadrícula** registra la elección solo por ruta (cuenta y fecha en `byPath`), no como consulta. Revisar que `recordSelection` con consulta vacía no ensucie `byQuery`.
+
+### 13.4 Rendimiento
+- **Sin retraso al abrir:** la cuadrícula se pinta en el primer frame con el contenido de la última vez, que se guarda en memoria. Después, `refreshAppCatalog` (que ya corre en cada apertura) recalcula el contenido en segundo plano. Solo se recarga la cuadrícula si el `AppGridContent` nuevo es **distinto** del anterior, para que no parpadee. Si cambia mientras el usuario tiene una celda seleccionada, se conserva la selección por ruta (si la app sigue estando).
+- La primera vez, mientras no hay catálogo, el panel abre con la cuadrícula vacía y la llena cuando llega el catálogo (milisegundos).
+- **Celdas reutilizadas:** `NSCollectionView` con `NSCollectionViewFlowLayout` (2 secciones: frecuentes y todas). Solo se crean las vistas visibles. Íconos de `IconCache`, ya precargados tras el escaneo.
+- Metas: panel visible con la cuadrícula en menos de 50 ms desde el atajo (igual que la sección 9). Scroll fluido. Sin timers nuevos y CPU en 0 % en reposo.
+- **Archivos sugeridos:** `Sources/SpotlightLightCore/AppGrid.swift` (lógica pura), `Sources/SpotlightLight/AppGridView.swift` (scroll, colección, selección y teclado de la cuadrícula) y `Sources/SpotlightLight/AppGridItem.swift` (celda). `SearchViewController` alterna entre la cuadrícula y la lista según `typedQuery.isEmpty`. `SearchController` publica el contenido con un callback nuevo, `onAppGridChange: (AppGridContent) -> Void`, y `AppDelegate` lo conecta.
+- **fn+F4 (sección 12) no cambia:** sigue abriendo `Apps.app`.

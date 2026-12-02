@@ -19,6 +19,59 @@ APP_NAME="Spotlight Light.app"
 TARGET_APP="$INSTALL_DIR/$APP_NAME"
 TARGET_BIN="$TARGET_APP/Contents/MacOS/SpotlightLight"
 SUPPORT_DIR="$HOME/Library/Application Support/spotlight-light"
+KEYMAP_PLIST="$HOME/Library/LaunchAgents/local.spotlight-light.keymap.plist"
+
+resolve_dir() {
+    local dir="$1"
+    if [ -d "$dir" ]; then
+        (cd "$dir" && pwd)
+    else
+        printf '%s\n' "${dir%/}"
+    fi
+}
+
+is_applications_dir() {
+    local resolved_install="$1"
+    local resolved_user_apps
+    resolved_user_apps="$(resolve_dir "$HOME/Applications")"
+    [ "$resolved_install" = "$resolved_user_apps" ] || [ "$resolved_install" = "/Applications" ]
+}
+
+is_our_keymap_active() {
+    local current
+    current="$(/usr/bin/hidutil property --get UserKeyMapping 2>/dev/null || true)"
+    printf '%s\n' "$current" | /usr/bin/awk '
+        BEGIN { blocks = 0; src_count = 0; dst_count = 0; src_ok = 0; dst_ok = 0 }
+        /\{/ { blocks++ }
+        /HIDKeyboardModifierMappingSrc/ {
+            src_count++
+            if (tolower($0) ~ /= *(51539608097|0xc00000221) *;/) src_ok = 1
+        }
+        /HIDKeyboardModifierMappingDst/ {
+            dst_count++
+            if (tolower($0) ~ /= *(30064771181|0x70000006d) *;/) dst_ok = 1
+        }
+        END {
+            exit !(blocks == 1 && src_count == 1 && dst_count == 1 && src_ok == 1 && dst_ok == 1)
+        }
+    '
+}
+
+uninstall_keymap_agent() {
+    if [ -f "$KEYMAP_PLIST" ]; then
+        rm -f "$KEYMAP_PLIST"
+        echo "LaunchAgent eliminado: $KEYMAP_PLIST"
+    else
+        echo "No existía LaunchAgent: $KEYMAP_PLIST"
+    fi
+
+    if is_our_keymap_active; then
+        /usr/bin/hidutil property --set '{"UserKeyMapping":[]}' >/dev/null
+        echo "Reasignación fn+F4 → F18 limpiada (UserKeyMapping = [])"
+    else
+        echo "UserKeyMapping no coincide con nuestra reasignación; se deja sin cambios"
+    fi
+}
 
 # 1. Cerrar cualquier instancia en ejecución.
 if pkill -f "Spotlight Light.app/Contents/MacOS/SpotlightLight" 2>/dev/null; then
@@ -35,7 +88,15 @@ if [ -x "$TARGET_BIN" ]; then
     "$TARGET_BIN" --unregister-login-item || true
 fi
 
-# 3. Borrar la app instalada.
+# 3. Quitar LaunchAgent y limpiar hidutil solo si corresponde a ~/Applications o /Applications (sección 12).
+RESOLVED_INSTALL_DIR="$(resolve_dir "$INSTALL_DIR")"
+if is_applications_dir "$RESOLVED_INSTALL_DIR"; then
+    uninstall_keymap_agent
+else
+    echo "Reasignación fn+F4 → F18 omitida (INSTALL_DIR no es ~/Applications ni /Applications: $RESOLVED_INSTALL_DIR)"
+fi
+
+# 4. Borrar la app instalada.
 if [ -d "$TARGET_APP" ]; then
     rm -rf "$TARGET_APP"
     echo "Eliminado: $TARGET_APP"
@@ -43,7 +104,7 @@ else
     echo "No estaba instalada: $TARGET_APP"
 fi
 
-# 4. Conservar o purgar datos de usuario.
+# 5. Conservar o purgar datos de usuario.
 if [ "$PURGE" = true ]; then
     if [ -d "$SUPPORT_DIR" ]; then
         rm -rf "$SUPPORT_DIR"

@@ -21,6 +21,13 @@ final class SearchController {
 
     private var appCandidates: [SearchCandidate] = []
     private var appPaths = Set<String>()
+    private var lastAppGridContent: AppGridContent?
+    private let selfBundlePath = UsageStore.normalizePath(Bundle.main.bundleURL.standardizedFileURL.path)
+    private let selfBundleIdentifier = Bundle.main.bundleIdentifier
+    private let selfBundleFileName = Bundle.main.bundleURL.lastPathComponent
+    private var excludedGridBundlePath: String = UsageStore.normalizePath(
+        Bundle.main.bundleURL.standardizedFileURL.path
+    )
     private var knownCandidatesByPath: [String: SearchCandidate] = [:]
     /// Rutas de elementos conocidos con una consulta `MDItemCreate` actualmente en curso (máximo 1 por ruta).
     private var inFlightKnownPaths = Set<String>()
@@ -39,6 +46,8 @@ final class SearchController {
 
     /// Recibe los resultados rankeados, si conservar la selección y si el resultado es final para la consulta.
     var onResults: (([RankedResult], Bool, Bool) -> Void)?
+    /// Se dispara cuando cambia el contenido de la cuadrícula de apps (frecuentes + todas).
+    var onAppGridChange: ((AppGridContent) -> Void)?
 
     init(debugMode: Bool, usageStore: UsageStore = UsageStore()) {
         self.debugMode = debugMode
@@ -71,26 +80,97 @@ final class SearchController {
             }
 
             self.refreshAllKnownCandidates()
+            if !self.appCandidates.isEmpty {
+                self.publishAppGridIfChanged()
+            }
         }
     }
 
-    /// Re-escanea el catálogo de aplicaciones en segundo plano.
+    /// Re-escanea el catálogo de aplicaciones en segundo plano y lo enriquece con uso de Spotlight (sección 13.1).
     func refreshAppCatalog() {
+        let ownPath = selfBundlePath
+        let ownBundleID = selfBundleIdentifier
+        let ownFileName = selfBundleFileName
+
         Task { @MainActor [weak self] in
             guard let self else { return }
-            let (apps, elapsedMs) = await self.runOnQueue(self.catalogQueue) {
-                let start = CFAbsoluteTimeGetCurrent()
+            let (apps, excludedPath, matchedUsageCount, scanMs, mdQueryMs) = await self.runOnQueue(self.catalogQueue) {
+                let scanStart = CFAbsoluteTimeGetCurrent()
                 let scanned = AppCatalog.scan()
-                let ms = (CFAbsoluteTimeGetCurrent() - start) * 1000.0
-                return (scanned, ms)
+                let scanElapsed = (CFAbsoluteTimeGetCurrent() - scanStart) * 1000.0
+
+                let mdStart = CFAbsoluteTimeGetCurrent()
+                let usageByPath = SpotlightQuery.fetchAppUsageMetadata()
+                let mdElapsed = (CFAbsoluteTimeGetCurrent() - mdStart) * 1000.0
+
+                var matchedCount = 0
+                var resolvedExcludedPath = ownPath
+                var foundOwnPath = false
+
+                var enriched: [SearchCandidate] = []
+                enriched.reserveCapacity(scanned.count)
+
+                for app in scanned {
+                    let normalizedPath = UsageStore.normalizePath(app.path)
+                    if normalizedPath == ownPath {
+                        foundOwnPath = true
+                    }
+
+                    let metadata: AppUsageMetadata?
+                    if let direct = usageByPath[normalizedPath] {
+                        metadata = direct
+                    } else if !usageByPath.isEmpty {
+                        let resolved = UsageStore.normalizePath(
+                            URL(fileURLWithPath: app.path).resolvingSymlinksInPath().path
+                        )
+                        metadata = resolved != normalizedPath ? usageByPath[resolved] : nil
+                    } else {
+                        metadata = nil
+                    }
+
+                    if let metadata {
+                        matchedCount += 1
+                        enriched.append(
+                            SearchCandidate(
+                                name: app.name,
+                                fsName: app.fsName,
+                                path: app.path,
+                                isApp: true,
+                                lastUsed: metadata.lastUsed ?? app.lastUsed,
+                                useCount: metadata.useCount ?? app.useCount
+                            )
+                        )
+                    } else {
+                        enriched.append(app)
+                    }
+                }
+
+                // Si corremos desde build/ mientras existe otra copia instalada con el mismo bundle id, excluirla también.
+                if !foundOwnPath, let ownBundleID {
+                    for app in enriched where app.fsName == ownFileName {
+                        if Bundle(path: app.path)?.bundleIdentifier == ownBundleID {
+                            resolvedExcludedPath = UsageStore.normalizePath(app.path)
+                            break
+                        }
+                    }
+                }
+
+                return (enriched, resolvedExcludedPath, matchedCount, scanElapsed, mdElapsed)
             }
+
             self.appCandidates = apps
             self.appPaths = Set(apps.map(\.path))
+            self.excludedGridBundlePath = excludedPath
             IconCache.shared.precache(paths: apps.map(\.path))
+            self.publishAppGridIfChanged()
 
             if self.debugMode {
-                let formattedMs = String(format: "%.1f", elapsedMs)
-                self.logger.info("Catálogo de apps actualizado: \(formattedMs, privacy: .public) ms (\(apps.count) apps)")
+                let formattedScan = String(format: "%.1f", scanMs)
+                let formattedMD = String(format: "%.1f", mdQueryMs)
+                let frequentCount = self.lastAppGridContent?.frequent.count ?? 0
+                self.logger.info(
+                    "Catálogo de apps actualizado: scan \(formattedScan, privacy: .public) ms + MDQuery \(formattedMD, privacy: .public) ms (\(apps.count) apps, \(matchedUsageCount) con uso Spotlight, \(frequentCount) frecuentes)"
+                )
                 let settingsPath = "/System/Applications/System Settings.app"
                 if let settingsApp = apps.first(where: { $0.path == settingsPath }) {
                     self.logger.info(
@@ -328,6 +408,20 @@ final class SearchController {
         usageStore.recordSelection(query: queryWritten, path: normalizedPath)
         knownCandidatesByPath[normalizedPath] = candidate
         refreshKnownCandidate(atPath: normalizedPath)
+        if candidate.isApp, !appCandidates.isEmpty {
+            publishAppGridIfChanged()
+        }
+    }
+
+    private func publishAppGridIfChanged() {
+        let content = AppGrid.content(
+            apps: appCandidates,
+            usage: usageStore.snapshot(),
+            excludingBundlePath: excludedGridBundlePath
+        )
+        guard content != lastAppGridContent else { return }
+        lastAppGridContent = content
+        onAppGridChange?(content)
     }
 
     /// Indica si la importación de Alfred ya finalizó.

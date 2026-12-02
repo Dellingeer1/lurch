@@ -61,6 +61,27 @@ enum Theme {
     static let selectionCornerRadius: CGFloat = 12
     static let selectedRowBackgroundColor = color(hex: 0xDADADC)
 
+    // Cuadrícula de apps (sección 13.2)
+    static let gridColumns = 6
+    static let gridCellWidth: CGFloat = 100
+    static let gridCellHeight: CGFloat = 96
+    static let gridCellSize = NSSize(width: gridCellWidth, height: gridCellHeight)
+    static let gridHorizontalMargin: CGFloat = 20
+    static let gridTopMargin: CGFloat = 10
+    static let gridBottomMargin: CGFloat = 10
+    static let gridIconSize: CGFloat = 56
+    static let gridIconTopInset: CGFloat = 10
+    static let gridNameTopSpacing: CGFloat = 6
+    static let gridNameHorizontalMargin: CGFloat = 6
+    static let gridItemFont = NSFont.systemFont(ofSize: 12, weight: .regular)
+    static let gridItemTextColor = color(hex: 0x1D1D1F)
+    static let gridFrequentSeparatorVerticalPadding: CGFloat = 8
+    static let gridFrequentSeparatorHorizontalMargin: CGFloat = 20
+    static let gridFrequentSeparatorHeight: CGFloat = gridFrequentSeparatorVerticalPadding * 2 + separatorHeight
+    static let gridSelectionInset: CGFloat = 2
+    static let gridPanelHeight: CGFloat = 526
+    static let gridContentHeight: CGFloat = gridPanelHeight - searchBarHeight - separatorHeight
+
     /// Altura total del panel para `resultCount` resultados (máximo 8 filas visibles).
     static func panelHeight(forResultCount resultCount: Int) -> CGFloat {
         guard resultCount > 0 else {

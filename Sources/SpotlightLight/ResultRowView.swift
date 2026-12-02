@@ -65,7 +65,7 @@ final class ResultRowView: NSView {
         shortcutField.stringValue = index < 9 ? "⌘\(index + 1)" : ""
     }
 
-    /// Fade-in de 100 ms para filas recién aparecidas en la lista (sección 4).
+    /// Fade-in (`Theme.rowFadeInDuration`) para filas recién aparecidas en la lista (sección 4).
     func playFadeIn() {
         guard Theme.animationsEnabled else {
             alphaValue = 1.0

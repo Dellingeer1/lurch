@@ -1,9 +1,21 @@
 import CoreServices
 import Foundation
 
+/// Metadatos de uso en Spotlight (`kMDItemUseCount` y `kMDItemLastUsedDate`) para una aplicación.
+public struct AppUsageMetadata: Sendable, Equatable {
+    public let useCount: Int?
+    public let lastUsed: Date?
+
+    public init(useCount: Int?, lastUsed: Date?) {
+        self.useCount = useCount
+        self.lastUsed = lastUsed
+    }
+}
+
 /// Construcción y ejecución de consultas Spotlight en dos etapas mediante la API C `MDQuery` (sección 5.2).
 public enum SpotlightQuery {
     public static let defaultMaxCount = 400
+    public static let applicationBundleQuery = #"kMDItemContentType == "com.apple.application-bundle""#
     // kMDItemUseCount no tiene constante pública en MDItem.h, pero Spotlight lo expone por nombre.
     private static let useCountKey = "kMDItemUseCount"
 
@@ -34,7 +46,7 @@ public enum SpotlightQuery {
         return escaped
     }
 
-    /// Etapa A (inicio de palabra en `kMDItemDisplayName`, desde 2 caracteres).
+    /// Etapa A (inicio de palabra en `kMDItemDisplayName`, desde 3 caracteres).
     public static func buildStageAQuery(tokens: [String]) -> String? {
         let nonEmpty = tokens.filter { !$0.isEmpty }
         guard !nonEmpty.isEmpty else { return nil }
@@ -122,6 +134,66 @@ public enum SpotlightQuery {
             lastUsed: lastUsed,
             useCount: useCount
         )
+    }
+
+    /// Consulta síncrona única de Spotlight para leer `kMDItemUseCount` y `kMDItemLastUsedDate`
+    /// de todos los bundles de aplicaciones (`com.apple.application-bundle`), indexados por ruta normalizada (sección 13.1).
+    /// Llamar en una cola en segundo plano. Si la consulta falla, devuelve un diccionario vacío.
+    public static func fetchAppUsageMetadata() -> [String: AppUsageMetadata] {
+        guard let query = MDQueryCreate(kCFAllocatorDefault, applicationBundleQuery as CFString, nil, nil) else {
+            return [:]
+        }
+
+        let succeeded = MDQueryExecute(query, CFOptionFlags(kMDQuerySynchronous.rawValue))
+        defer { MDQueryStop(query) }
+        guard succeeded else { return [:] }
+
+        let count = MDQueryGetResultCount(query)
+        guard count > 0 else { return [:] }
+
+        let lastUsedKey = kMDItemLastUsedDate as String
+        let attributeNames = [
+            kMDItemLastUsedDate,
+            useCountKey as CFString,
+        ] as CFArray
+
+        var result: [String: AppUsageMetadata] = [:]
+        result.reserveCapacity(count)
+
+        for index in 0..<count {
+            guard let rawResult = MDQueryGetResultAtIndex(query, index) else { continue }
+            let item = Unmanaged<MDItem>.fromOpaque(rawResult).takeUnretainedValue()
+            guard let path = MDItemCopyAttribute(item, kMDItemPath) as? String,
+                  !path.isEmpty else {
+                continue
+            }
+
+            let rawAttrs = (MDItemCopyAttributes(item, attributeNames) as? [String: Any]) ?? [:]
+            let lastUsed = rawAttrs[lastUsedKey] as? Date
+            let useCount = (rawAttrs[useCountKey] as? NSNumber)?.intValue
+            guard useCount != nil || lastUsed != nil else { continue }
+
+            let normalizedPath = UsageStore.normalizePath(path)
+            if let existing = result[normalizedPath] {
+                let mergedCount: Int? = switch (existing.useCount, useCount) {
+                case let (a?, b?): max(a, b)
+                case let (a?, nil): a
+                case let (nil, b?): b
+                case (nil, nil): nil
+                }
+                let mergedDate: Date? = switch (existing.lastUsed, lastUsed) {
+                case let (a?, b?): max(a, b)
+                case let (a?, nil): a
+                case let (nil, b?): b
+                case (nil, nil): nil
+                }
+                result[normalizedPath] = AppUsageMetadata(useCount: mergedCount, lastUsed: mergedDate)
+            } else {
+                result[normalizedPath] = AppUsageMetadata(useCount: useCount, lastUsed: lastUsed)
+            }
+        }
+
+        return result
     }
 
     /// Ejecuta una consulta `MDQuery` síncrona y extrae los candidatos.

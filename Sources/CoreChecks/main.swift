@@ -382,6 +382,160 @@ do {
     let snap = reloaded.snapshot()
     check(snap.byQuery["pro"]?["/Users/test/Proyectos"]?.count == 2, "UsageStore debe persistir conteo por consulta normalizada")
     check(snap.byPath["/Users/test/Proyectos"]?.count == 2, "UsageStore debe persistir conteo total por ruta")
+
+    // Elecciones desde la cuadrícula (consulta vacía o solo espacios): solo byPath, nunca byQuery (sección 13.3)
+    store.recordSelection(query: "", path: "/Applications/Safari.app", date: fixedNow)
+    store.recordSelection(query: "   \t ", path: "/Applications/Safari.app", date: fixedNow.addingTimeInterval(30))
+    store.flush()
+
+    let afterGrid = UsageStore(fileURL: tempUsageFile, alfredDatabaseURL: missingAlfredDB).snapshot()
+    check(afterGrid.byPath["/Applications/Safari.app"]?.count == 2, "recordSelection con consulta vacía debe sumar en byPath")
+    check(afterGrid.byQuery[""] == nil, "recordSelection con consulta vacía no debe crear clave vacía en byQuery")
+    check(afterGrid.byQuery.count == 1 && afterGrid.byQuery["pro"] != nil, "recordSelection con consulta vacía no debe ensuciar byQuery")
+}
+
+// MARK: - AppGrid (sección 13.1)
+
+do {
+    func makeApp(
+        _ name: String,
+        path: String? = nil,
+        lastUsed: Date? = nil,
+        useCount: Int? = nil
+    ) -> SearchCandidate {
+        let resolvedPath = path ?? "/Applications/\(name).app"
+        return SearchCandidate(
+            name: name,
+            fsName: "\(name).app",
+            path: resolvedPath,
+            isApp: true,
+            lastUsed: lastUsed,
+            useCount: useCount
+        )
+    }
+
+    // 1. Orden alfabético con tildes y mayúsculas (localizedStandardCompare) y sin datos → frecuentes vacío
+    let unsortedApps = [
+        makeApp("Notas"),
+        makeApp("App Store"),
+        makeApp("ajedrez", path: "/System/Applications/Chess.app"),
+        makeApp("Éxito"),
+        makeApp("Estudio"),
+        makeApp("Árbol"),
+    ]
+    let noDataGrid = AppGrid.content(apps: unsortedApps, usage: .empty, now: fixedNow)
+    check(noDataGrid.frequent.isEmpty, "AppGrid sin datos de uso debe devolver frecuentes vacío")
+    check(
+        noDataGrid.all.map(\.name) == ["ajedrez", "App Store", "Árbol", "Estudio", "Éxito", "Notas"],
+        "AppGrid debe ordenar todas las apps con localizedStandardCompare ignorando mayúsculas y tildes"
+    )
+
+    // 2. Mezcla de fuentes (Spotlight + UsageStore): max(count) y lastUsed más reciente
+    let appA = makeApp(
+        "Alpha",
+        lastUsed: fixedNow.addingTimeInterval(-20 * 86_400), // hace 20 días en Spotlight
+        useCount: 100 // mayor en Spotlight
+    )
+    let appB = makeApp(
+        "Beta",
+        lastUsed: fixedNow.addingTimeInterval(-3_600), // hoy en Spotlight
+        useCount: 2 // menor en Spotlight
+    )
+    let mixedUsage = UsageSnapshot(
+        byQuery: [:],
+        byPath: [
+            // En UsageStore Alpha se abrió hoy (toma peso 1.0) pero con menos usos (toma 100 de Spotlight)
+            appA.path: UsageEntry(count: 3, lastUsed: fixedNow.addingTimeInterval(-1_800)),
+            // En UsageStore Beta tiene 15 usos pero hace 10 días (toma 15 de UsageStore y fecha de hoy de Spotlight)
+            appB.path: UsageEntry(count: 15, lastUsed: fixedNow.addingTimeInterval(-10 * 86_400)),
+        ]
+    )
+    let scoreA = AppGrid.frequentScore(for: appA, usage: mixedUsage, now: fixedNow)
+    let scoreB = AppGrid.frequentScore(for: appB, usage: mixedUsage, now: fixedNow)
+    let expectedA = log2(101.0) * 1.0
+    let expectedB = log2(16.0) * 1.0
+    check(abs(scoreA - expectedA) < 1e-9, "Mezcla de fuentes debe tomar max(useCount, count) y lastUsed más reciente (Alpha)")
+    check(abs(scoreB - expectedB) < 1e-9, "Mezcla de fuentes debe combinar count de UsageStore con lastUsed reciente de Spotlight (Beta)")
+
+    // 3. Peso por antigüedad: app muy usada hace un año queda bajo una usada hoy
+    let oldHeavy = makeApp(
+        "Antigua",
+        lastUsed: fixedNow.addingTimeInterval(-365 * 86_400), // >30 días → peso 0.15
+        useCount: 1_000 // log2(1001) * 0.15 ≈ 1.495
+    )
+    let todayLight = makeApp(
+        "Hoy",
+        lastUsed: fixedNow.addingTimeInterval(-3_600), // ≤1 día → peso 1.0
+        useCount: 5 // log2(6) * 1.0 ≈ 2.585
+    )
+    let weekApp = makeApp(
+        "Semana",
+        lastUsed: fixedNow.addingTimeInterval(-3 * 86_400), // ≤7 días → peso 0.7
+        useCount: 7 // log2(8) * 0.7 = 2.1
+    )
+    let monthApp = makeApp(
+        "Mes",
+        lastUsed: fixedNow.addingTimeInterval(-15 * 86_400), // ≤30 días → peso 0.4
+        useCount: 15 // log2(16) * 0.4 = 1.6
+    )
+    let recencyGrid = AppGrid.content(
+        apps: [oldHeavy, monthApp, weekApp, todayLight],
+        usage: .empty,
+        now: fixedNow
+    )
+    check(
+        recencyGrid.frequent.map(\.name) == ["Hoy", "Semana", "Mes", "Antigua"],
+        "Peso por antigüedad debe ordenar Hoy > Semana > Mes > Antigua (muy usada hace un año)"
+    )
+
+    // 4. Máximo 6 frecuentes, exclusión de propia app, puntaje 0 excluido y desempate por nombre
+    let selfAppPath = "/Users/test/Applications/Spotlight Light.app"
+    let selfApp = makeApp(
+        "Spotlight Light",
+        path: selfAppPath,
+        lastUsed: fixedNow,
+        useCount: 99_999
+    )
+    let zeroUseApp = makeApp("SinUso", lastUsed: fixedNow, useCount: 0)
+    let noDateApp = makeApp("SinFecha", lastUsed: nil, useCount: 50)
+    let tieZ = makeApp("Zeta", lastUsed: fixedNow, useCount: 10)
+    let tieA = makeApp("Águila", lastUsed: fixedNow, useCount: 10)
+    let extraApps = (1...6).map { idx in
+        makeApp(
+            "App\(idx)",
+            lastUsed: fixedNow,
+            useCount: 20 + idx
+        )
+    }
+    let fullGrid = AppGrid.content(
+        apps: [selfApp, zeroUseApp, noDateApp, tieZ, tieA] + extraApps,
+        usage: .empty,
+        now: fixedNow,
+        excludingBundlePath: "/System/Volumes/Data\(selfAppPath)"
+    )
+    check(fullGrid.frequent.count == 6, "AppGrid debe limitar frecuentes a un máximo de 6")
+    check(
+        !fullGrid.all.contains { $0.path == selfAppPath } && !fullGrid.frequent.contains { $0.path == selfAppPath },
+        "AppGrid debe excluir la propia app de frecuentes y de todas"
+    )
+    check(
+        fullGrid.frequent.allSatisfy { frequentApp in fullGrid.all.contains(frequentApp) },
+        "Las apps frecuentes deben seguir apareciendo en su lugar alfabético en all"
+    )
+
+    let tieAndZeroGrid = AppGrid.content(
+        apps: [zeroUseApp, noDateApp, tieZ, tieA],
+        usage: .empty,
+        now: fixedNow
+    )
+    check(
+        tieAndZeroGrid.frequent.map(\.name) == ["Águila", "Zeta"],
+        "AppGrid debe excluir apps con puntaje 0 y desempatar frecuentes por nombre"
+    )
+    check(
+        tieAndZeroGrid == AppGrid.content(apps: [tieA, noDateApp, zeroUseApp, tieZ], usage: .empty, now: fixedNow),
+        "AppGridContent debe ser Equatable e independiente del orden de entrada"
+    )
 }
 
 // MARK: - SpotlightQuery (escape y construcción de consultas)

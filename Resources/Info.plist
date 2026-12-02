@@ -10,6 +10,8 @@
     <string>Spotlight Light</string>
     <key>CFBundleExecutable</key>
     <string>SpotlightLight</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>local.spotlight-light</string>
     <key>CFBundleInfoDictionaryVersion</key>
