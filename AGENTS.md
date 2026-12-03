@@ -17,7 +17,9 @@ Lanzador personal para macOS (reemplazo del buscador de Alfred). La especificaci
 
 ## Convenciones
 - Identificadores en inglés; comentarios y documentación en español.
-- Lógica pura (normalización, ranking, construcción de consultas, catálogo de apps, búsqueda Spotlight) en `SpotlightLightCore`, sin AppKit, para poder probarla en `CoreChecks`. La interfaz va en `SpotlightLight`.
+- La lógica pura vive en el target `*Core` de cada herramienta (`SearchCore`, `WindowsCore`), sin AppKit ni `SharedKit`, para poder probarla en `CoreChecks`. La interfaz e integración con la plataforma van en `*Tool` (`SearchTool`, `WindowsTool`), lo compartido en `SharedKit` (`Sources/Shared/`) y la coordinación de ciclo de vida en `SpotlightLight` (`Sources/App/`).
+- Una herramienta nunca importa otra herramienta (`App` → `*Tool` → `*Core` y `SharedKit`; `CoreChecks` → `*Core`).
+- Cada herramienta tiene su propia especificación en `docs/` (por ejemplo `docs/WINDOWS.md`; `docs/SPEC.md` cubre la arquitectura general y la búsqueda).
 - Código simple y directo; nada de capas o abstracciones que la spec no pida.
 - Todo lo que toque AppKit es `@MainActor`.
 
@@ -30,3 +32,4 @@ Lanzador personal para macOS (reemplazo del buscador de Alfred). La especificaci
 - Instalar herramientas o paquetes (brew, Xcode, etc.).
 - Modificar Alfred, los ajustes del sistema o archivos fuera de este repositorio.
 - Leer o mostrar credenciales, tokens o el Llavero.
+- En pruebas o trabajo automático: mover o redimensionar ventanas reales, simular teclas o clics, o pedir permisos del sistema (como Accesibilidad).

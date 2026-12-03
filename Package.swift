@@ -8,10 +8,6 @@ let package = Package(
         .macOS(.v14),
     ],
     products: [
-        .library(
-            name: "SpotlightLightCore",
-            targets: ["SpotlightLightCore"]
-        ),
         .executable(
             name: "SpotlightLight",
             targets: ["SpotlightLight"]
@@ -19,15 +15,36 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "SpotlightLightCore"
+            name: "SharedKit",
+            path: "Sources/Shared"
+        ),
+        .target(
+            name: "SearchCore",
+            path: "Sources/Tools/Search/SearchCore"
+        ),
+        .target(
+            name: "SearchTool",
+            dependencies: ["SearchCore", "SharedKit"],
+            path: "Sources/Tools/Search/SearchTool"
+        ),
+        .target(
+            name: "WindowsCore",
+            path: "Sources/Tools/Windows/WindowsCore"
+        ),
+        .target(
+            name: "WindowsTool",
+            dependencies: ["WindowsCore", "SharedKit"],
+            path: "Sources/Tools/Windows/WindowsTool"
         ),
         .executableTarget(
             name: "SpotlightLight",
-            dependencies: ["SpotlightLightCore"]
+            dependencies: ["SearchTool", "WindowsTool", "SharedKit"],
+            path: "Sources/App"
         ),
         .executableTarget(
             name: "CoreChecks",
-            dependencies: ["SpotlightLightCore"]
+            dependencies: ["SearchCore", "WindowsCore"],
+            path: "Sources/CoreChecks"
         ),
     ],
     swiftLanguageModes: [.v6]

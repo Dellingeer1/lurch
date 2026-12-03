@@ -1,6 +1,6 @@
 import AppKit
 import QuartzCore
-import SpotlightLightCore
+import SearchCore
 
 /// Vista principal del panel estilo Spotlight de macOS 26: fondo sólido claro con esquinas continuas,
 /// autocompletado en línea, fondo de selección deslizante, actualización sin parpadeo y manejo único de teclado.
@@ -10,7 +10,6 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
     var onHeightChange: ((CGFloat) -> Void)?
     var onImmediateHeightChange: ((CGFloat) -> Void)?
     var onEscape: (() -> Void)?
-    var onQuit: (() -> Void)?
     var onOpen: ((SearchCandidate) -> Void)?
     var onRevealInFinder: ((SearchCandidate) -> Void)?
     var onCopyPath: ((SearchCandidate) -> Void)?
@@ -310,15 +309,9 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
         let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
         let chars = event.charactersIgnoringModifiers?.lowercased() ?? ""
 
-        // Esc → ocultar
-        if event.keyCode == 53, modifiers.isEmpty {
+        // Esc o ⌘Q → ocultar el panel (sección 3: ⌘Q no cierra la app)
+        if (event.keyCode == 53 && modifiers.isEmpty) || (modifiers == .command && chars == "q") {
             onEscape?()
-            return true
-        }
-
-        // ⌘Q → cerrar la app
-        if modifiers == .command, chars == "q" {
-            onQuit?()
             return true
         }
 

@@ -1,6 +1,6 @@
 import AppKit
 import QuartzCore
-import SpotlightLightCore
+import SearchCore
 
 /// Fila individual de resultado estilo Spotlight de macOS 26 (sección 4).
 /// La selección se pinta con un único fondo deslizante detrás de las filas, no por fila.

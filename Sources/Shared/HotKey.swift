@@ -3,37 +3,46 @@ import Foundation
 
 /// Registro global de atajos usando Carbon (`RegisterEventHotKey`) sin requerir permisos de Accesibilidad.
 @MainActor
-final class HotKey {
+public final class HotKey {
     private static let signature: OSType = 0x5350_4C54 // 'SPLT'
 
     private let keyCode: UInt32
     private let modifiers: UInt32
     private let hotKeyID: EventHotKeyID
     private let onPress: @MainActor () -> Void
+    private let onRelease: (@MainActor () -> Void)?
     private var hotKeyRef: EventHotKeyRef?
     private var eventHandlerRef: EventHandlerRef?
 
-    init(
+    public init(
         keyCode: UInt32,
         modifiers: UInt32,
         id: UInt32,
-        onPress: @escaping @MainActor () -> Void
+        onPress: @escaping @MainActor () -> Void,
+        onRelease: (@MainActor () -> Void)? = nil
     ) {
         self.keyCode = keyCode
         self.modifiers = modifiers
         self.hotKeyID = EventHotKeyID(signature: Self.signature, id: id)
         self.onPress = onPress
+        self.onRelease = onRelease
     }
 
-    /// Instala el manejador de eventos y registra el atajo configurado (modo no exclusivo).
+    /// Instala el manejador de eventos (pulsación y liberación) y registra el atajo configurado (modo no exclusivo).
     /// Devuelve `noErr` (0) si tuvo éxito o el código `OSStatus` del error.
-    func register() -> OSStatus {
+    public func register() -> OSStatus {
         unregister()
 
-        var eventType = EventTypeSpec(
-            eventClass: OSType(kEventClassKeyboard),
-            eventKind: UInt32(kEventHotKeyPressed)
-        )
+        var eventTypes = [
+            EventTypeSpec(
+                eventClass: OSType(kEventClassKeyboard),
+                eventKind: UInt32(kEventHotKeyPressed)
+            ),
+            EventTypeSpec(
+                eventClass: OSType(kEventClassKeyboard),
+                eventKind: UInt32(kEventHotKeyReleased)
+            ),
+        ]
 
         let callback: EventHandlerUPP = { _, eventRef, userData in
             guard let eventRef, let userData else {
@@ -54,6 +63,8 @@ final class HotKey {
                 return paramStatus
             }
 
+            let eventKind = GetEventKind(eventRef)
+
             // Carbon entrega los eventos del atajo en el hilo principal.
             return MainActor.assumeIsolated {
                 let hotKey = Unmanaged<HotKey>.fromOpaque(userData).takeUnretainedValue()
@@ -61,8 +72,16 @@ final class HotKey {
                       receivedID.id == hotKey.hotKeyID.id else {
                     return OSStatus(eventNotHandledErr)
                 }
-                hotKey.onPress()
-                return noErr
+
+                if eventKind == UInt32(kEventHotKeyPressed) {
+                    hotKey.onPress()
+                    return noErr
+                }
+                if eventKind == UInt32(kEventHotKeyReleased) {
+                    hotKey.onRelease?()
+                    return noErr
+                }
+                return OSStatus(eventNotHandledErr)
             }
         }
 
@@ -71,8 +90,8 @@ final class HotKey {
         let installStatus = InstallEventHandler(
             GetApplicationEventTarget(),
             callback,
-            1,
-            &eventType,
+            eventTypes.count,
+            &eventTypes,
             userData,
             &handlerRef
         )
@@ -102,7 +121,7 @@ final class HotKey {
     }
 
     /// Quita el atajo y su manejador de Carbon.
-    func unregister() {
+    public func unregister() {
         if let hotKeyRef {
             UnregisterEventHotKey(hotKeyRef)
             self.hotKeyRef = nil

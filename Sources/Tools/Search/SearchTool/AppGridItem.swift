@@ -1,5 +1,5 @@
 import AppKit
-import SpotlightLightCore
+import SearchCore
 
 /// Celda reutilizable de la cuadrícula de apps (sección 13.2: 100×96 pt, ícono 56 pt, nombre 12 pt).
 @MainActor

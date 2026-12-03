@@ -1,8 +1,11 @@
 # spotlight-light
 
-Buscador personal para macOS pensado como reemplazo directo del buscador de Alfred. `⌘Space` abre un panel flotante en el centro de la pantalla donde escribes para abrir apps, archivos y carpetas al instante.
+**Versión 1.0**
 
-Busca apps mediante un catálogo en memoria y archivos usando el índice de Spotlight (`MDQuery`), sin indexador propio. Aprende qué eliges para cada consulta. Está escrito en Swift 6 y AppKit, sin dependencias externas.
+Mayordomo personal para macOS: una sola app en segundo plano (sin ícono en el Dock) que reúne varias herramientas en Swift 6 y AppKit, sin dependencias externas:
+
+- **Búsqueda y cuadrícula de apps** (reemplazo del buscador de Alfred): `⌘Space` abre un panel flotante en el centro de la pantalla donde escribes para abrir apps, archivos y carpetas al instante. Usa un catálogo en memoria para apps, el índice de Spotlight (`MDQuery`) para archivos (sin indexador propio) y aprende qué eliges para cada consulta.
+- **Gestión de ventanas** (reemplazo de Rectangle): atajos `⌃⌥` y arrastre a bordes o esquinas para acomodar ventanas en mitades, cuartos y pantalla maximizada.
 
 ## Requisitos
 
@@ -36,7 +39,7 @@ Cuando corre desde una ruta distinta a `~/Applications` o `/Applications`, no se
 
 ### Certificado estable (recomendado)
 
-Con firma ad-hoc (`codesign --sign -`), cada compilación cambia la identidad de la app y macOS revoca permisos como "Gestión de apps". Para conservarlos entre actualizaciones, crea una sola vez un certificado autofirmado genérico (sirve para todas tus apps personales):
+Con firma ad-hoc (`codesign --sign -`), cada compilación cambia la identidad de la app y macOS revoca permisos como "Gestión de apps" o "Accesibilidad". Para conservarlos entre actualizaciones, crea una sola vez un certificado autofirmado genérico (sirve para todas tus apps personales):
 
 1. Abre **Acceso a Llaveros** (*Keychain Access*).
 2. Ve a **Acceso a Llaveros → Asistente para certificados → Crear un certificado…**
@@ -90,11 +93,17 @@ Con el campo vacío, debajo de la barra aparecen tus apps en cuadrícula: arriba
 | `⌘1`…`⌘9` | Abre directamente el resultado de la fila 1 a la 9 |
 | `Tab` o `→` | Acepta el autocompletado en línea cuando está visible |
 | `Esc` | Oculta el panel (también al hacer clic fuera) |
-| `⌘Q` | Cierra la aplicación |
+| `⌘Q` | Oculta el panel (igual que `Esc`; no cierra la app) |
 | Clic | Selecciona la fila y mantiene el foco en el campo |
 | Doble clic | Abre el resultado |
 
 También funcionan `⌘A`, `⌘V`, `⌘X` y `⌘Z` dentro del campo de búsqueda, y `⌫`/`⌦` limpia el autocompletado sin volver a aplicarlo hasta la siguiente inserción.
+
+`⌘Q` solo oculta el panel para no dejar sin efecto el resto de herramientas (`⌘Space`, `fn+F4` y gestión de ventanas). Para cerrar la aplicación por completo ejecuta:
+
+```zsh
+osascript -e 'quit app id "local.spotlight-light"'
+```
 
 ### Tecla de Apps (fn+F4)
 
@@ -114,13 +123,46 @@ El `Ranker` filtra y ordena los candidatos combinando varios criterios:
 - **Importación desde Alfred:** en el primer arranque lee `~/Library/Application Support/Alfred/Databases/knowledge.alfdb` en modo estrictamente de solo lectura para importar tu historial y *latching* previos, sin modificar la base de Alfred.
 - **Penalización de rutas:** resta −40 puntos si la ruta pasa por dependencias, cachés o carpetas generadas (`Library`, `node_modules`, componentes que empiezan por `.`, `.app/Contents`, `go/pkg/mod`, `.build`, `target`, `vendor`, `Pods`, `DerivedData`, `__pycache__`, `site-packages`, `venv`, `.venv`, `dist`, `build`) y −1 por nivel de profundidad tras el 4.º componente. Quedan exentos de la penalización por `Library` los archivos en `~/Library/CloudStorage/`, `~/Library/Mobile Documents/` y las apps en `/System/Library/CoreServices/` (como `Finder.app`).
 
+## Ventanas
+
+Reemplaza a **Rectangle** (no uses los dos a la vez para evitar conflictos). Además, el mosaico nativo de macOS debe seguir apagado en **Configuración del Sistema → Escritorio y Dock → Ventanas** para que no intenten acomodar las ventanas dos sistemas a la vez.
+
+### Atajos de teclado
+
+Actúan sobre la ventana enfocada de la app activa y respetan la zona útil de la pantalla (sin tapar la barra de menú ni el Dock):
+
+| Atajo | Qué hace |
+|---|---|
+| `⌃⌥←` / `⌃⌥→` / `⌃⌥↑` / `⌃⌥↓` | Acomoda la ventana en esa mitad. Si ya está ahí y hay un monitor vecino en esa dirección, la pasa a la mitad opuesta de ese monitor (el borde que toca) |
+| `⌃⌥→`+`↑` / `⌃⌥←`+`↑` / `⌃⌥→`+`↓` / `⌃⌥←`+`↓` | Mantén una flecha y pulsa la perpendicular (en cualquier orden) para acomodar en el cuarto superior derecho, superior izquierdo, inferior derecho o inferior izquierdo, en la pantalla donde estaba la ventana antes de la primera flecha |
+| `⌃⌥↩` | Maximiza la ventana en la zona útil de la pantalla actual (no crea un escritorio de pantalla completa nativa) |
+| `⌃⌥⌫` | Vuelve al tamaño y la posición previos a que la ventana fuera acomodada (o anteriores a la primera flecha al armar un cuarto) |
+
+### Arrastrar a bordes y esquinas
+
+Al arrastrar una ventana por su barra de título hasta un borde o esquina aparece una vista previa translúcida con el rectángulo destino; al soltar dentro de la zona se acomoda, y al salir de la zona la vista previa desaparece (el movimiento se detecta mediante el servidor de ventanas con `CGWindowListCopyWindowInfo`, y Accesibilidad se consulta una sola vez al confirmarlo):
+
+- **Bordes** izquierdo, derecho, superior o inferior (≤ 5 pt del borde): mitad correspondiente.
+- **Esquinas** (≤ 5 pt de un borde y ≤ 20 pt del borde perpendicular): cuarto correspondiente.
+- **Bordes compartidos entre pantallas:** si al otro lado del borde hay otro monitor pegado, ese borde no activa zonas para que el cursor pase libremente de una pantalla a otra.
+
+**Ventanas con tamaño mínimo** (por ejemplo WhatsApp, de 800×600): si no caben en la mitad o el cuarto elegidos, se mueven sin cambiar su tamaño para quedar enteras dentro de la pantalla, pegadas al borde o la esquina correspondientes.
+
+### Permiso de Accesibilidad
+
+La herramienta usa la API de Accesibilidad de macOS para leer y mover ventanas de otras aplicaciones. Concede el permiso una sola vez en **Configuración del Sistema → Privacidad y seguridad → Accesibilidad** activando `Spotlight Light`:
+
+- Si falta el permiso al arrancar o al pulsar un atajo `⌃⌥`, Spotlight Light muestra el diálogo del sistema para ir a ese ajuste (el arrastre sin permiso se ignora en silencio).
+- En cuanto lo activas funciona al instante, sin necesidad de reiniciar la app.
+- Con firma estable (`Dellingeer` o el certificado configurado en `SIGN_IDENTITY`), macOS conserva el permiso entre actualizaciones.
+
 ## Desarrollo
 
 ### Comandos principales
 
 ```zsh
 swift build                   # Compila en debug (debe quedar con 0 warnings)
-swift run CoreChecks          # Ejecuta las pruebas de SpotlightLightCore (no hay XCTest)
+swift run CoreChecks          # Ejecuta las pruebas de SearchCore y WindowsCore (no hay XCTest)
 swift scripts/make-icon.swift # Regenera Resources/AppIcon.icns desde Resources/AppIcon.svg
 ./scripts/build.sh            # Compila en release y arma build/Spotlight Light.app (ad-hoc)
 ./scripts/build.sh --run      # Igual que build.sh, cierra la instancia previa y la abre
@@ -136,7 +178,7 @@ open "build/Spotlight Light.app" --args --show --debug --query "saf"
 ```
 
 - `--show`: abre el panel al arrancar. Si `⌘Space` está ocupado, solo registra el error en el log y continúa sin mostrar la alerta modal.
-- `--debug`: registra en el log los tiempos en milisegundos de cada etapa, el catálogo de apps y los 5 primeros resultados.
+- `--debug`: registra en el log los tiempos en milisegundos de cada etapa de búsqueda, el catálogo de apps, los 5 primeros resultados, cada acción de ventanas (app, acción, pantalla, marco pedido/real y milisegundos) y los cambios de estado durante el arrastre.
 - `--query <texto>`: precarga el texto inicial en el panel cuando se usa junto con `--show`.
 - `--unregister-login-item`: elimina el registro de inicio de sesión (`SMAppService.mainApp`) y termina sin mostrar interfaz.
 
@@ -146,28 +188,91 @@ open "build/Spotlight Light.app" --args --show --debug --query "saf"
 /usr/bin/log stream --info --predicate 'subsystem == "local.spotlight-light"'
 ```
 
-Usa siempre `/usr/bin/log`: en `zsh`, `log` sin ruta es un comando interno de la shell y no hace nada. Los mensajes de nivel `info` no se persisten en disco, así que `log show` no los devuelve; hay que dejar `log stream` abierto mientras lanzas o pruebas la app.
+Usa siempre `/usr/bin/log`: en `zsh`, `log` sin ruta es un comando interno de la shell y no hace nada. Los mensajes de nivel `info` no se guardan en disco, así que `log show` no los devuelve; hay que dejar `log stream` abierto mientras lanzas o pruebas la app.
+
+El subsystem `local.spotlight-light` usa tres categorías: `app` (ciclo de vida y `F18`), `search` (panel, catálogo y búsquedas) y `windows` (atajos, arrastre y Accesibilidad).
 
 ### Estructura del proyecto
 
-- `Sources/SpotlightLightCore/`: lógica pura sin AppKit (`TextNormalizer`, `AppCatalog`, `SpotlightQuery`, `Ranker`, `UsageStore`).
-- `Sources/SpotlightLight/`: interfaz AppKit, atajo Carbon y orquestación (`AppDelegate`, `HotKey`, `SearchPanel`, `SearchViewController`, `ResultRowView`, `Theme`, `IconCache`, `SearchController`).
-- `Sources/CoreChecks/`: suite de comprobaciones ejecutada con `swift run CoreChecks`.
-- `Resources/Info.plist`: metadatos del bundle (`local.spotlight-light`, `LSUIElement = true`).
-- `Resources/AppIcon.svg`: diseño del ícono (el mayordomo). Para cambiarlo, edita el SVG y corre `swift scripts/make-icon.swift`, que regenera `Resources/AppIcon.icns`.
-- `scripts/`: scripts de ícono, empaquetado, instalación y desinstalación (`make-icon.swift`, `build.sh`, `install.sh`, `uninstall.sh`).
+```
+Package.swift
+Sources/
+  App/                          target ejecutable "SpotlightLight": main.swift y AppDelegate.swift.
+                                Ciclo de vida, instancia única, argumentos, login item, tecla F18 → Apps.app.
+                                Crea las herramientas y les llama start()/stop().
+  Shared/                       target "SharedKit" (AppKit/Carbon): HotKey.swift,
+                                AccessibilityPermission.swift y Logging.swift (subsystem de logs).
+  Tools/
+    Search/
+      SearchCore/               target "SearchCore" (sin AppKit): AppCatalog, AppGrid, Ranker,
+                                SpotlightQuery, TextNormalizer y UsageStore.
+      SearchTool/               target "SearchTool" (AppKit): SearchTool, SearchController, SearchPanel,
+                                SearchViewController, ResultRowView, AppGridView, AppGridItem,
+                                IconCache y Theme.
+    Windows/
+      WindowsCore/              target "WindowsCore" (sin AppKit): WindowLayout y ArrowChordTracker.
+      WindowsTool/              target "WindowsTool" (AppKit + Accesibilidad): WindowsTool,
+                                AccessibilityWindow, WindowServerWindow, DragSnapper,
+                                PlacementRegistry y SnapPreviewPanel.
+  CoreChecks/                   target ejecutable "CoreChecks": main.swift, SearchChecks.swift y
+                                WindowsChecks.swift.
+```
 
-La especificación completa está en [docs/SPEC.md](docs/SPEC.md) y las reglas de trabajo en [AGENTS.md](AGENTS.md).
+- **Reglas de dependencia:** `SpotlightLight` (`App`) → `*Tool` → `*Core` y `SharedKit`. Una herramienta **nunca** importa otra herramienta. Los targets `*Core` no importan AppKit ni `SharedKit`. `CoreChecks` solo depende de los targets `*Core`.
+- **IDs de atajos de Carbon:** App `1–9` (`F18 = 2`), Search `10–19` (`⌘Space = 10`) y Windows `20–39` (`20–25` para los atajos `⌃⌥`).
+- **Cómo agregar una herramienta nueva:** crea `Sources/Tools/<Nombre>/<Nombre>Core` y `<Nombre>Tool`, declara sus targets en [Package.swift](Package.swift), documenta su diseño en `docs/<NOMBRE>.md`, añade sus comprobaciones en `Sources/CoreChecks/<Nombre>Checks.swift` (invocándolas desde [Sources/CoreChecks/main.swift](Sources/CoreChecks/main.swift)) y créala/arráncala en [Sources/App/AppDelegate.swift](Sources/App/AppDelegate.swift) con `start()` y `stop()`.
+- **Otros archivos:** [Resources/Info.plist](Resources/Info.plist) (`local.spotlight-light`, `LSUIElement = true`), `Resources/AppIcon.svg` (edítalo y corre `swift scripts/make-icon.swift` para regenerar `Resources/AppIcon.icns`) y `scripts/` (`make-icon.swift`, `build.sh`, `install.sh`, `uninstall.sh`).
+
+La especificación general y de búsqueda está en [docs/SPEC.md](docs/SPEC.md), la de ventanas en [docs/WINDOWS.md](docs/WINDOWS.md) y las reglas de trabajo en [AGENTS.md](AGENTS.md).
 
 ## Solución de problemas
 
-### ⌘Space y fn+F4 no hacen nada después de pulsar ⌘Q
+### ⌘Space, fn+F4 o ⌃⌥ no hacen nada (la app no está abierta)
 
-`⌘Q` con el panel abierto cierra la app entera (para cerrar solo el panel usa `Esc`). Sin la app abierta nadie escucha `⌘Space` ni `F18`, por eso fn+F4 tampoco responde. Vuelve a abrirla con `open ~/Applications/"Spotlight Light.app"` o desde Finder (carpeta Aplicaciones de tu usuario). No muestra ventana ni ícono en el Dock: comprueba que funciona con `⌘Space`. También se abre sola al iniciar sesión.
+`⌘Q` con el panel abierto ya **no** cierra la app: solo oculta el panel (igual que `Esc`). Si la app se cerró por otro medio (por ejemplo con `osascript -e 'quit app id "local.spotlight-light"'`), nadie escucha `⌘Space`, `F18` ni `⌃⌥`. Vuelve a abrirla con `open ~/Applications/"Spotlight Light.app"` o desde Finder (carpeta Aplicaciones de tu usuario). No muestra ventana ni ícono en el Dock: comprueba que funciona con `⌘Space`. También se abre sola al iniciar sesión.
+
+### Los atajos ⌃⌥ no mueven la ventana
+
+La herramienta de ventanas omite el atajo sin sonido ni alerta en cualquiera de estas situaciones:
+
+- **Falta el permiso de Accesibilidad:** actívalo para `Spotlight Light` en **Configuración del Sistema → Privacidad y seguridad → Accesibilidad**. Si recompilaste con firma ad-hoc, quita y vuelve a activar el permiso (o usa un certificado estable como `Dellingeer`).
+- **La ventana está en pantalla completa nativa:** las ventanas con `AXFullScreen` activo no se mueven ni redimensionan; sal primero de la pantalla completa.
+- **La app activa es Spotlight Light** (o no hay una ventana estándar enfocada): los atajos actúan sobre la ventana enfocada de la app en primer plano y omiten el propio panel, ventanas flotantes o diálogos del sistema.
+
+### El arrastre a los bordes no acomoda la ventana
+
+Para diagnosticar qué ocurre durante el arrastre:
+
+1. Cierra la app en ejecución y ábrela con `--debug`:
+
+   ```zsh
+   osascript -e 'quit app id "local.spotlight-light"'
+   open ~/Applications/"Spotlight Light.app" --args --debug
+   ```
+
+2. En otra terminal, observa los mensajes de la categoría `windows`:
+
+   ```zsh
+   /usr/bin/log stream --info --predicate 'subsystem == "local.spotlight-light" AND category == "windows"'
+   ```
+
+3. Arrastra una ventana hasta un borde o esquina y revisa las líneas que aparecen:
+   - **`Arrastre: ventana encontrada`**: el servidor de ventanas (`CGWindowListCopyWindowInfo`) identificó la ventana bajo el clic inicial.
+   - **`Arrastre: movimiento confirmado`**: la ventana se desplazó (> 2 pt) sin cambiar de tamaño, confirmando un movimiento real y no un clic ni un redimensionado.
+   - **`Arrastre: resolución AX por posición`** o **`Arrastre: resolución AX por lista`**: al confirmar el movimiento se resolvió una sola vez la ventana vía Accesibilidad (primero bajo el cursor; si no coincide, entre la lista de ventanas de esa app).
+   - **`Arrastre: entra en zona`**: el cursor entró en una zona de borde o esquina válidos y debería mostrarse la vista previa.
+   - **`Arrastre finalizado: dragged=N, estado=…, acción=…`**: resumen al soltar el mouse con los eventos `.leftMouseDragged` recibidos, el estado final y la acción aplicada. Si `dragged=0` en un arrastre real, significa que no están llegando eventos de arrastre.
+
+4. Al terminar, cierra la instancia de depuración y vuelve a abrir la app normal (sin `--debug`):
+
+   ```zsh
+   osascript -e 'quit app id "local.spotlight-light"'
+   open ~/Applications/"Spotlight Light.app"
+   ```
 
 ### ⌘Space no hace nada (o aparece una alerta al abrir)
 
-Otra aplicación tiene tomado `⌘Space` (normalmente Alfred o el atajo de Spotlight del sistema). Sin `--show`, Spotlight Light muestra una alerta al arrancar y se cierra. Quita el atajo en Alfred (**Preferencias → General → Alfred Hotkey**) o en **Configuración del Sistema → Teclado → Atajos de teclado → Spotlight**, y vuelve a abrir la app.
+Otra aplicación tiene tomado `⌘Space` (normalmente Alfred o el atajo de Spotlight del sistema). Spotlight Light muestra una alerta al arrancar, pero sigue abierta y los atajos `⌃⌥` y `fn+F4` funcionan igual. Quita el atajo en Alfred (**Preferencias → General → Alfred Hotkey**) o en **Configuración del Sistema → Teclado → Atajos de teclado → Spotlight**, y vuelve a abrir la app.
 
 ### Aviso de macOS "se impidió que Spotlight Light modificara apps"
 

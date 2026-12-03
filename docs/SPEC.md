@@ -17,6 +17,8 @@ Lanzador personal que reemplaza el buscador de Alfred: **⌘Space** abre un pane
 
 ## 2. Estructura
 
+> **Desde la fase 8 la estructura cambia: ver la sección 14 (arquitectura por herramientas).** Lo que sigue describe la organización original de la búsqueda; los archivos ahora viven en `Sources/Tools/Search/`.
+
 ```
 Package.swift                      paquete "spotlight-light", 3 targets
 Resources/Info.plist
@@ -52,7 +54,8 @@ Los nombres de archivo son orientativos; lo importante es la separación Core / 
   - `--unregister-login-item`: quita la app del inicio de sesión y termina (ver 10.4).
 - **Fallo al registrar ⌘Space** (sin `--show`): log de error + `NSAlert` en español ("⌘Space está ocupado por otra app, probablemente Alfred. Quítaselo en Alfred → Preferencias → General → Alfred Hotkey y vuelve a abrir Spotlight Light") y luego termina.
 - Logs con `os.Logger`, subsystem `local.spotlight-light`.
-- **⌘Q** con el panel abierto cierra la app (no hay menú; hay que manejarlo a mano).
+- **⌘Q** con el panel abierto **solo oculta el panel**, igual que Esc (cambio de la fase 8). Antes cerraba la app entera, y el usuario se quedó sin ⌘Space ni fn+F4 por un ⌘Q accidental; ahora la app aloja varias herramientas (búsqueda y ventanas) y cerrarla por error deja todo sin funcionar. Para cerrarla de verdad: `osascript -e 'quit app id "local.spotlight-light"'` (el evento de salir de Apple llega a `NSApplication` aunque la app no tenga menú) o `./scripts/uninstall.sh`.
+- **Fallo al registrar el atajo de una herramienta:** nunca cierra la app. Si ⌘Space no se puede registrar, se muestra la alerta y la app sigue corriendo con las demás herramientas.
 
 ## 4. Panel
 
@@ -224,7 +227,9 @@ Con el mouse: clic selecciona, doble clic abre.
 4. ✅ **Aspecto y animaciones de Spotlight** (incluye 4.1 y 4.2).
 5. ✅ **Instalación y uso diario:** sección 10.
 6. **Ícono y tecla fn+F4:** secciones 11 y 12.
-7. **Cuadrícula de apps:** sección 13.
+7. ✅ **Cuadrícula de apps:** sección 13.
+8. **Arquitectura por herramientas:** sección 14 (reorganización sin cambios de comportamiento, salvo ⌘Q).
+9. **Herramienta de ventanas:** `docs/WINDOWS.md`.
 
 Estado: la fase 3 está hecha. Faltan tres correcciones del motor (fase 3.1): importar `filecache` de Alfred (6.1), las excepciones de la penalización por `Library` (6) y la política de carga de elementos conocidos (5.5).
 
@@ -341,3 +346,46 @@ Mismo panel, mismos colores y mismo ancho (**640 pt**). La vista Apps de macOS m
 - Metas: panel visible con la cuadrícula en menos de 50 ms desde el atajo (igual que la sección 9). Scroll fluido. Sin timers nuevos y CPU en 0 % en reposo.
 - **Archivos sugeridos:** `Sources/SpotlightLightCore/AppGrid.swift` (lógica pura), `Sources/SpotlightLight/AppGridView.swift` (scroll, colección, selección y teclado de la cuadrícula) y `Sources/SpotlightLight/AppGridItem.swift` (celda). `SearchViewController` alterna entre la cuadrícula y la lista según `typedQuery.isEmpty`. `SearchController` publica el contenido con un callback nuevo, `onAppGridChange: (AppGridContent) -> Void`, y `AppDelegate` lo conecta.
 - **fn+F4 (sección 12) no cambia:** sigue abriendo `Apps.app`.
+
+## 14. Arquitectura por herramientas (fase 8)
+
+Spotlight Light deja de ser solo un buscador: es el **mayordomo** del usuario, una sola app de barra (sin Dock) que aloja varias **herramientas** de calidad de vida. Hoy son la búsqueda (con la cuadrícula de apps) y la gestión de ventanas. Más adelante podría sumarse, por ejemplo, un limpiador de apps. Cada herramienta vive separada en el repositorio, con su lógica pura probada aparte.
+
+### 14.1 Por qué una sola app
+- Un solo proceso residente, un solo permiso por tipo (Accesibilidad, Acceso total al disco), un solo login item y una sola firma.
+- Las herramientas comparten utilidades (atajos de Carbon, permisos y logs) sin duplicar código.
+- El nombre de la app, su bundle id (`local.spotlight-light`) y el ejecutable (`SpotlightLight`) **no cambian**. Si cambiaran, macOS pediría todos los permisos de nuevo. Renombrar la app queda para más adelante, si el usuario lo pide.
+
+### 14.2 Estructura del repositorio
+```
+Package.swift
+Sources/
+  App/                          target ejecutable "SpotlightLight": main.swift y AppDelegate.
+                                Ciclo de vida, instancia única, argumentos, login item, tecla F18 → Apps.app.
+                                Crea las herramientas y les llama start()/stop(). Nada de lógica de herramientas.
+  Shared/                       target "SharedKit" (AppKit/Carbon): HotKey, permiso de Accesibilidad y la
+                                constante del subsystem de logs. Lo que usan dos o más herramientas.
+  Tools/
+    Search/
+      SearchCore/               target "SearchCore" (sin AppKit): TextNormalizer, Ranker, AppCatalog,
+                                SpotlightQuery, UsageStore, AppGrid (lo que antes era SpotlightLightCore)
+      SearchTool/               target "SearchTool" (AppKit): SearchTool (panel, ⌘Space, abrir/mostrar/copiar,
+                                monitor de clics), SearchController, SearchPanel, SearchViewController,
+                                ResultRowView, AppGridView, AppGridItem, IconCache y Theme
+    Windows/
+      WindowsCore/              target "WindowsCore" (sin AppKit): geometría pura (ver docs/WINDOWS.md)
+      WindowsTool/              target "WindowsTool" (AppKit + Accesibilidad): atajos, arrastre y vista previa
+  CoreChecks/                   ejecutable de pruebas: main.swift (runner y resumen), SearchChecks.swift y
+                                WindowsChecks.swift. Depende solo de los targets *Core
+```
+- **Reglas de dependencia:** `App` → `*Tool` → `*Core` y `SharedKit`. Una herramienta **nunca** importa otra herramienta. Los `*Core` no importan AppKit ni `SharedKit`. `CoreChecks` solo depende de los `*Core`.
+- **Contrato de una herramienta:** una clase `@MainActor` con `start()` (registra sus atajos y monitores) y `stop()` (los quita), creada por `AppDelegate`. No hace falta un protocolo común mientras haya dos; si llega la tercera, se puede agregar uno.
+- **Ids de atajos de Carbon** (para que no choquen): App 1–9 (F18 = 2), Search 10–19 (⌘Space = 10), Windows 20–39.
+- **Logs:** subsystem `local.spotlight-light` y una categoría por herramienta (`app`, `search` y `windows`).
+- **Documentación:** `docs/SPEC.md` sigue siendo la spec general y la de la búsqueda (secciones 1–14). Cada herramienta nueva tiene su propio documento: `docs/WINDOWS.md`.
+- **Para agregar una herramienta** (por ejemplo, el limpiador): `Sources/Tools/Cleaner/CleanerCore` + `CleanerTool`, sus targets en `Package.swift`, su documento `docs/CLEANER.md`, sus checks en `CoreChecks/CleanerChecks.swift` y una línea en `AppDelegate` para crearla y arrancarla.
+
+### 14.3 Reorganización (fase 8)
+- Es una mudanza **sin cambios de comportamiento** (salvo ⌘Q, sección 3). Hay que usar `git mv` para conservar el historial. El ejecutable y el bundle no cambian, y `scripts/build.sh` sigue funcionando sin tocarlo (usa el producto `SpotlightLight`).
+- `AppDelegate` pierde todo lo de búsqueda (panel, bindings, abrir, Finder, copiar y monitor de clics), que pasa a `SearchTool`. `--show` y `--query` se le pasan a `SearchTool`.
+- Lo que hoy es `public` en `SpotlightLightCore` sigue siendo `public` en `SearchCore`. Los tipos de la interfaz que use `App` (`SearchTool`) pasan a ser `public`.

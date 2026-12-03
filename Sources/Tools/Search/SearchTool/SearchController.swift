@@ -1,11 +1,12 @@
 import Foundation
 import os
-import SpotlightLightCore
+import SearchCore
+import SharedKit
 
 /// Orquesta catálogo de apps, elementos conocidos, Spotlight en dos etapas, aprendizaje, debounce y generaciones.
 @MainActor
 final class SearchController {
-    private let logger = Logger(subsystem: "local.spotlight-light", category: "search")
+    private let logger = Logger(subsystem: logSubsystem, category: "search")
     private let debugMode: Bool
     private let usageStore: UsageStore
     private let analysisCache = CandidateAnalysisCache()
