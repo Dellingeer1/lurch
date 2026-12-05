@@ -1,22 +1,26 @@
 import AppKit
 import QuartzCore
 
-/// Panel flotante estilo Spotlight de macOS 26 con animaciones suaves y modo claro/oscuro automático.
+/// Panel flotante compartido estilo Spotlight de macOS 26 con animaciones suaves y apariencia `.aqua` fija.
 @MainActor
-final class SearchPanel: NSPanel {
+public final class FloatingPanel: NSPanel {
     /// Punto único de entrada para atajos y navegación por teclado del panel.
-    var onKeyDown: ((NSEvent) -> Bool)?
+    public var onKeyDown: ((NSEvent) -> Bool)?
+
+    public let panelWidth: CGFloat
 
     private var anchoredTopY: CGFloat?
-    private var currentTargetHeight: CGFloat = Theme.panelHeight(forResultCount: 0)
+    private var currentTargetHeight: CGFloat
     private var shouldAnimateNextAppear = false
 
-    init() {
+    public init(width: CGFloat, initialHeight: CGFloat = PanelStyle.searchBarHeight) {
+        self.panelWidth = width
+        self.currentTargetHeight = initialHeight
         let initialRect = NSRect(
             x: 0,
             y: 0,
-            width: Theme.panelWidth,
-            height: Theme.panelHeight(forResultCount: 0)
+            width: width,
+            height: initialHeight
         )
         super.init(
             contentRect: initialRect,
@@ -40,17 +44,17 @@ final class SearchPanel: NSPanel {
         animationBehavior = .none
     }
 
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
+    public override var canBecomeKey: Bool { true }
+    public override var canBecomeMain: Bool { false }
 
-    override func sendEvent(_ event: NSEvent) {
+    public override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown, onKeyDown?(event) == true {
             return
         }
         super.sendEvent(event)
     }
 
-    override func makeKeyAndOrderFront(_ sender: Any?) {
+    public override func makeKeyAndOrderFront(_ sender: Any?) {
         super.makeKeyAndOrderFront(sender)
         displayIfNeeded()
         invalidateShadow()
@@ -60,7 +64,7 @@ final class SearchPanel: NSPanel {
         }
     }
 
-    override func orderOut(_ sender: Any?) {
+    public override func orderOut(_ sender: Any?) {
         shouldAnimateNextAppear = false
         contentView?.layer?.removeAnimation(forKey: "spotlightAppearScale")
         alphaValue = 1.0
@@ -69,7 +73,7 @@ final class SearchPanel: NSPanel {
 
     /// Posiciona el panel en la pantalla donde está el cursor: centrado horizontalmente
     /// y con el borde superior al 22 % del alto de `visibleFrame`.
-    func positionOnActiveScreen(height: CGFloat) {
+    public func positionOnActiveScreen(height: CGFloat) {
         shouldAnimateNextAppear = !isVisible
 
         let mouseLocation = NSEvent.mouseLocation
@@ -80,8 +84,8 @@ final class SearchPanel: NSPanel {
         guard let screen else { return }
 
         let visibleFrame = screen.visibleFrame
-        let width = Theme.panelWidth
-        let topY = round(visibleFrame.maxY - (visibleFrame.height * 0.22))
+        let width = panelWidth
+        let topY = round(visibleFrame.maxY - (visibleFrame.height * PanelStyle.topScreenOffsetFraction))
         let originX = round(visibleFrame.midX - (width / 2.0))
         let originY = round(topY - height)
 
@@ -94,7 +98,7 @@ final class SearchPanel: NSPanel {
 
     /// Cambia el alto del panel creciendo o encogiendo hacia abajo sin mover el borde superior.
     /// Usa `NSAnimationContext` + `animator().setFrame` (90 ms ease-out), nunca `setFrame(animate: true)`.
-    func updateHeight(_ height: CGFloat, animated: Bool = true) {
+    public func updateHeight(_ height: CGFloat, animated: Bool = true) {
         guard abs(currentTargetHeight - height) > 0.5 else { return }
         currentTargetHeight = height
 
@@ -103,14 +107,14 @@ final class SearchPanel: NSPanel {
         nextFrame.size.height = height
         nextFrame.origin.y = round(topY - height)
 
-        guard Theme.animationsEnabled, animated, isVisible else {
+        guard PanelStyle.animationsEnabled, animated, isVisible else {
             setFrame(nextFrame, display: true, animate: false)
             invalidateShadow()
             return
         }
 
         NSAnimationContext.runAnimationGroup({ context in
-            context.duration = Theme.heightAnimationDuration
+            context.duration = PanelStyle.heightAnimationDuration
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             context.allowsImplicitAnimation = true
             self.animator().setFrame(nextFrame, display: true)
@@ -123,7 +127,7 @@ final class SearchPanel: NSPanel {
     }
 
     private func playAppearAnimation() {
-        guard Theme.animationsEnabled else {
+        guard PanelStyle.animationsEnabled else {
             alphaValue = 1.0
             return
         }
@@ -135,7 +139,7 @@ final class SearchPanel: NSPanel {
             if let layer = contentView.layer {
                 let cx = contentView.bounds.midX
                 let cy = contentView.bounds.midY
-                let s = Theme.appearInitialScale
+                let s = PanelStyle.appearInitialScale
                 var startTransform = CATransform3DIdentity
                 startTransform = CATransform3DTranslate(startTransform, cx, cy, 0)
                 startTransform = CATransform3DScale(startTransform, s, s, 1)
@@ -144,14 +148,14 @@ final class SearchPanel: NSPanel {
                 let scaleAnim = CABasicAnimation(keyPath: "transform")
                 scaleAnim.fromValue = NSValue(caTransform3D: startTransform)
                 scaleAnim.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-                scaleAnim.duration = Theme.appearDuration
+                scaleAnim.duration = PanelStyle.appearDuration
                 scaleAnim.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 layer.add(scaleAnim, forKey: "spotlightAppearScale")
             }
         }
 
         NSAnimationContext.runAnimationGroup({ context in
-            context.duration = Theme.appearDuration
+            context.duration = PanelStyle.appearDuration
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             self.animator().alphaValue = 1.0
         }, completionHandler: { [weak self] in

@@ -1,6 +1,7 @@
 import AppKit
 import QuartzCore
 import SearchCore
+import SharedKit
 
 /// Vista principal del panel estilo Spotlight de macOS 26: fondo sólido claro con esquinas continuas,
 /// autocompletado en línea, fondo de selección deslizante, actualización sin parpadeo y manejo único de teclado.
@@ -13,6 +14,7 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
     var onOpen: ((SearchCandidate) -> Void)?
     var onRevealInFinder: ((SearchCandidate) -> Void)?
     var onCopyPath: ((SearchCandidate) -> Void)?
+    var onOpenSettings: (() -> Void)?
 
     let searchField = NSTextField()
 
@@ -312,6 +314,12 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
         // Esc o ⌘Q → ocultar el panel (sección 3: ⌘Q no cierra la app)
         if (event.keyCode == 53 && modifiers.isEmpty) || (modifiers == .command && chars == "q") {
             onEscape?()
+            return true
+        }
+
+        // ⌘, → abrir Ajustes (secciones 7 y 15.1)
+        if modifiers == .command, chars == "," {
+            onOpenSettings?()
             return true
         }
 
@@ -923,59 +931,5 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
         scrollView.autohidesScrollers = true
         scrollView.scrollerStyle = .overlay
         scrollView.isHidden = true
-    }
-}
-
-/// Vista raíz 100 % transparente para que el respaldo de la ventana no pinte las esquinas exteriores.
-@MainActor
-private final class TransparentRootView: NSView {
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        layer?.backgroundColor = CGColor.clear
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) no está soportado")
-    }
-
-    override var isOpaque: Bool { false }
-}
-
-/// Superficie sólida redondeada del panel (`#F2F2F4`, esquinas continuas de 26 pt).
-/// Dibuja únicamente dentro del rectángulo redondeado para que WindowServer ajuste la sombra a la curva.
-@MainActor
-private final class RoundedPanelSurfaceView: NSView {
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        layer?.backgroundColor = Theme.panelBackgroundColor.cgColor
-        layer?.cornerRadius = Theme.panelCornerRadius
-        layer?.cornerCurve = .continuous
-        layer?.masksToBounds = true
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) no está soportado")
-    }
-
-    override var isOpaque: Bool { false }
-}
-
-/// Fondo de selección redondeado con color fijo `#DADADC`.
-@MainActor
-final class SelectionPillView: NSView {
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        layer?.zPosition = -1
-        layer?.backgroundColor = Theme.selectedRowBackgroundColor.cgColor
-        layer?.cornerRadius = Theme.selectionCornerRadius
-        layer?.cornerCurve = .continuous
-        layer?.masksToBounds = true
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) no está soportado")
     }
 }

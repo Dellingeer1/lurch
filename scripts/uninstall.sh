@@ -112,6 +112,11 @@ if [ "$PURGE" = true ]; then
     else
         echo "No existían datos en: $SUPPORT_DIR"
     fi
+    if defaults delete local.spotlight-light 2>/dev/null; then
+        echo "Ajustes eliminados: local.spotlight-light"
+    else
+        echo "No existían ajustes para: local.spotlight-light"
+    fi
 else
     echo "Datos conservados en: $SUPPORT_DIR (usa --purge para borrarlos)"
 fi

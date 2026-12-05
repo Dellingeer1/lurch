@@ -1,6 +1,7 @@
 import AppKit
 import QuartzCore
 import SearchCore
+import SharedKit
 
 /// Direcciones de navegación 2D por teclado en la cuadrícula de apps (sección 13.3).
 enum AppGridDirection {

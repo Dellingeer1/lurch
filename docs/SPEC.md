@@ -46,12 +46,14 @@ Los nombres de archivo son orientativos; lo importante es la separación Core / 
 
 - `NSApplication` con `activationPolicy = .accessory`.
 - **Una sola instancia:** si ya hay otra corriendo con el mismo bundle id, la nueva termina de inmediato.
-- `applicationShouldHandleReopen` (p. ej. `open "Spotlight Light.app"` con la app ya abierta) → muestra el panel.
+- `applicationShouldHandleReopen` (abrir la app desde Finder, desde nuestro buscador o con `open "Spotlight Light.app"` cuando ya está abierta) → abre los **Ajustes** (sección 15). Hasta la fase 9 mostraba el panel de búsqueda. Es lo que hacen las apps de barra sin ícono, como Rectangle: abrirla otra vez es la forma de llegar a sus ajustes.
 - **Argumentos de lanzamiento:**
   - `--show`: muestra el panel al arrancar. En este modo, si el atajo no se puede registrar, solo se registra en el log (sin alerta), para poder probar la interfaz aunque Alfred tenga ⌘Space.
   - `--debug`: registra en el log los tiempos de cada etapa de búsqueda.
   - `--query <texto>`: junto con `--show`, rellena el campo y lanza la búsqueda al mostrar el panel (para probar y sacar capturas).
   - `--unregister-login-item`: quita la app del inicio de sesión y termina (ver 10.4).
+  - `--settings`: abre los Ajustes al arrancar (sección 15).
+  - `--show-clipboard` y `--clipboard-dir <ruta>`: del historial del portapapeles (`docs/CLIPBOARD.md`, sección 10.1).
 - **Fallo al registrar ⌘Space** (sin `--show`): log de error + `NSAlert` en español ("⌘Space está ocupado por otra app, probablemente Alfred. Quítaselo en Alfred → Preferencias → General → Alfred Hotkey y vuelve a abrir Spotlight Light") y luego termina.
 - Logs con `os.Logger`, subsystem `local.spotlight-light`.
 - **⌘Q** con el panel abierto **solo oculta el panel**, igual que Esc (cambio de la fase 8). Antes cerraba la app entera, y el usuario se quedó sin ⌘Space ni fn+F4 por un ⌘Q accidental; ahora la app aloja varias herramientas (búsqueda y ventanas) y cerrarla por error deja todo sin funcionar. Para cerrarla de verdad: `osascript -e 'quit app id "local.spotlight-light"'` (el evento de salir de Apple llega a `NSApplication` aunque la app no tenga menú) o `./scripts/uninstall.sh`.
@@ -212,8 +214,9 @@ Casos que `CoreChecks` debe cubrir como mínimo:
 | ⌘C | Si no hay texto seleccionado en el campo, copiar la ruta del resultado seleccionado |
 | ⌘1…⌘9 | Abrir el resultado N |
 | Tab o → (con autocompletado visible) | Aceptar el autocompletado |
+| ⌘, | Abrir los Ajustes (sección 15); oculta el panel |
 | Esc | Ocultar |
-| ⌘Q | Cerrar la app |
+| ⌘Q | Ocultar, igual que Esc (sección 3) |
 
 Con el mouse: clic selecciona, doble clic abre.
 
@@ -230,6 +233,7 @@ Con el mouse: clic selecciona, doble clic abre.
 7. ✅ **Cuadrícula de apps:** sección 13.
 8. **Arquitectura por herramientas:** sección 14 (reorganización sin cambios de comportamiento, salvo ⌘Q).
 9. **Herramienta de ventanas:** `docs/WINDOWS.md`.
+10. **Historial del portapapeles y Ajustes:** `docs/CLIPBOARD.md` y sección 15. Incluye mover a `SharedKit` lo común de los paneles (`docs/CLIPBOARD.md`, sección 8) y ⌘, en la búsqueda.
 
 Estado: la fase 3 está hecha. Faltan tres correcciones del motor (fase 3.1): importar `filecache` de Alfred (6.1), las excepciones de la penalización por `Library` (6) y la política de carga de elementos conocidos (5.5).
 
@@ -248,6 +252,7 @@ Las fases 3 y 4 pueden hacerse en paralelo **solo si cada una toca únicamente s
 - Aparición del panel (del atajo al primer frame visible): menos de 50 ms.
 - Memoria en reposo: menos de 40 MB.
 - CPU en reposo: 0 %. Sin timers ni sondeos.
+  - **Única excepción:** el historial del portapapeles consulta `NSPasteboard.changeCount` cada 0,5 s, porque macOS no avisa cuando cambia el portapapeles. El usuario lo aceptó si es eficiente: metas y medición en `docs/CLIPBOARD.md`, sección 9. Con el historial apagado en Ajustes, no hay timer.
 
 ## 10. Instalación y uso diario (fase 5)
 
@@ -273,7 +278,7 @@ Con la firma ad-hoc (`codesign --sign -`) cada compilación cambia la firma, y m
 - Argumento `--unregister-login-item`: llama a `unregister()`, registra el resultado y termina sin mostrar nada.
 
 ### 10.5 `scripts/uninstall.sh`
-Cierra la app, ejecuta la instalada con `--unregister-login-item` y borra `~/Applications/Spotlight Light.app`. **Conserva** `~/Library/Application Support/spotlight-light/` salvo que se pase `--purge`.
+Cierra la app, ejecuta la instalada con `--unregister-login-item` y borra `~/Applications/Spotlight Light.app`. **Conserva** `~/Library/Application Support/spotlight-light/` (incluido el historial del portapapeles) y los Ajustes salvo que se pase `--purge`, que borra esa carpeta y también los Ajustes (`defaults delete local.spotlight-light`).
 
 ## 11. Ícono: el mayordomo
 
@@ -349,7 +354,7 @@ Mismo panel, mismos colores y mismo ancho (**640 pt**). La vista Apps de macOS m
 
 ## 14. Arquitectura por herramientas (fase 8)
 
-Spotlight Light deja de ser solo un buscador: es el **mayordomo** del usuario, una sola app de barra (sin Dock) que aloja varias **herramientas** de calidad de vida. Hoy son la búsqueda (con la cuadrícula de apps) y la gestión de ventanas. Más adelante podría sumarse, por ejemplo, un limpiador de apps. Cada herramienta vive separada en el repositorio, con su lógica pura probada aparte.
+Spotlight Light deja de ser solo un buscador: es el **mayordomo** del usuario, una sola app de barra (sin Dock) que aloja varias **herramientas** de calidad de vida. Hoy son la búsqueda (con la cuadrícula de apps), la gestión de ventanas y el historial del portapapeles. Más adelante podría sumarse, por ejemplo, un limpiador de apps. Cada herramienta vive separada en el repositorio, con su lógica pura probada aparte.
 
 ### 14.1 Por qué una sola app
 - Un solo proceso residente, un solo permiso por tipo (Accesibilidad, Acceso total al disco), un solo login item y una sola firma.
@@ -363,8 +368,10 @@ Sources/
   App/                          target ejecutable "SpotlightLight": main.swift y AppDelegate.
                                 Ciclo de vida, instancia única, argumentos, login item, tecla F18 → Apps.app.
                                 Crea las herramientas y les llama start()/stop(). Nada de lógica de herramientas.
-  Shared/                       target "SharedKit" (AppKit/Carbon): HotKey, permiso de Accesibilidad y la
-                                constante del subsystem de logs. Lo que usan dos o más herramientas.
+                                Ventana de Ajustes y sus valores guardados (sección 15).
+  Shared/                       target "SharedKit" (AppKit/Carbon): HotKey, permiso de Accesibilidad, la
+                                constante del subsystem de logs y, desde la fase 10, FloatingPanel, las
+                                vistas de superficie y PanelStyle. Lo que usan dos o más herramientas.
   Tools/
     Search/
       SearchCore/               target "SearchCore" (sin AppKit): TextNormalizer, Ranker, AppCatalog,
@@ -375,17 +382,51 @@ Sources/
     Windows/
       WindowsCore/              target "WindowsCore" (sin AppKit): geometría pura (ver docs/WINDOWS.md)
       WindowsTool/              target "WindowsTool" (AppKit + Accesibilidad): atajos, arrastre y vista previa
-  CoreChecks/                   ejecutable de pruebas: main.swift (runner y resumen), SearchChecks.swift y
-                                WindowsChecks.swift. Depende solo de los targets *Core
+    Clipboard/
+      ClipboardCore/            target "ClipboardCore" (sin AppKit): historial, política, formato y disco
+                                (ver docs/CLIPBOARD.md)
+      ClipboardTool/            target "ClipboardTool" (AppKit): vigilancia, ⌘⇧V, panel y pegar
+  CoreChecks/                   ejecutable de pruebas: main.swift (runner y resumen), SearchChecks.swift,
+                                WindowsChecks.swift y ClipboardChecks.swift. Depende solo de los targets *Core
 ```
 - **Reglas de dependencia:** `App` → `*Tool` → `*Core` y `SharedKit`. Una herramienta **nunca** importa otra herramienta. Los `*Core` no importan AppKit ni `SharedKit`. `CoreChecks` solo depende de los `*Core`.
-- **Contrato de una herramienta:** una clase `@MainActor` con `start()` (registra sus atajos y monitores) y `stop()` (los quita), creada por `AppDelegate`. No hace falta un protocolo común mientras haya dos; si llega la tercera, se puede agregar uno.
-- **Ids de atajos de Carbon** (para que no choquen): App 1–9 (F18 = 2), Search 10–19 (⌘Space = 10), Windows 20–39.
-- **Logs:** subsystem `local.spotlight-light` y una categoría por herramienta (`app`, `search` y `windows`).
-- **Documentación:** `docs/SPEC.md` sigue siendo la spec general y la de la búsqueda (secciones 1–14). Cada herramienta nueva tiene su propio documento: `docs/WINDOWS.md`.
+- **Contrato de una herramienta:** una clase `@MainActor` con `start()` (registra sus atajos y monitores) y `stop()` (los quita), creada por `AppDelegate`. Con tres herramientas sigue sin hacer falta un protocolo común: `AppDelegate` las llama una por una.
+- **Ids de atajos de Carbon** (para que no choquen): App 1–9 (F18 = 2), Search 10–19 (⌘Space = 10), Windows 20–39, Clipboard 40–49 (⌘⇧V = 40).
+- **Logs:** subsystem `local.spotlight-light` y una categoría por herramienta (`app`, `search`, `windows` y `clipboard`). Los Ajustes registran en `app`.
+- **Documentación:** `docs/SPEC.md` sigue siendo la spec general y la de la búsqueda (secciones 1–14). Cada herramienta nueva tiene su propio documento: `docs/WINDOWS.md` y `docs/CLIPBOARD.md`.
 - **Para agregar una herramienta** (por ejemplo, el limpiador): `Sources/Tools/Cleaner/CleanerCore` + `CleanerTool`, sus targets en `Package.swift`, su documento `docs/CLEANER.md`, sus checks en `CoreChecks/CleanerChecks.swift` y una línea en `AppDelegate` para crearla y arrancarla.
 
 ### 14.3 Reorganización (fase 8)
 - Es una mudanza **sin cambios de comportamiento** (salvo ⌘Q, sección 3). Hay que usar `git mv` para conservar el historial. El ejecutable y el bundle no cambian, y `scripts/build.sh` sigue funcionando sin tocarlo (usa el producto `SpotlightLight`).
 - `AppDelegate` pierde todo lo de búsqueda (panel, bindings, abrir, Finder, copiar y monitor de clics), que pasa a `SearchTool`. `--show` y `--query` se le pasan a `SearchTool`.
 - Lo que hoy es `public` en `SpotlightLightCore` sigue siendo `public` en `SearchCore`. Los tipos de la interfaz que use `App` (`SearchTool`) pasan a ser `public`.
+
+## 15. Ajustes (fase 10)
+
+La app no tiene Dock ni barra de menú, pero necesita un lugar para sus opciones, como todas. Hoy solo hay opciones del historial del portapapeles; las de otras herramientas se agregan como secciones nuevas de la misma ventana cuando hagan falta, no antes.
+
+### 15.1 Cómo se abre
+- **⌘,** con el panel de búsqueda o el del portapapeles abierto (oculta el panel). `SearchTool` y `ClipboardTool` exponen `onOpenSettings`, y `AppDelegate` lo conecta.
+- **Abriendo la app cuando ya está abierta** (Finder, nuestro buscador u `open`): ver sección 3.
+- `--settings` al arrancar.
+
+### 15.2 Ventana
+- `NSWindow` normal (no el estilo de los paneles): con título "Ajustes de Spotlight Light", se puede cerrar pero no redimensionar, sigue la apariencia del sistema y mide **460 pt** de ancho. Se centra en la pantalla del mouse. Se crea una sola vez (`isReleasedWhenClosed = false`) y se reutiliza.
+- Al abrirse: `NSApp.activate()` y `makeKeyAndOrderFront`. **Esc, ⌘W y ⌘Q la cierran** (la app no tiene menú, así que la ventana maneja esas teclas). Al cerrarse, `NSApp.hide(nil)` devuelve el foco a la app anterior.
+- Los cambios se aplican **al instante**, sin botón de guardar, como en Configuración del Sistema.
+
+### 15.3 Contenido
+**Portapapeles** (título de sección, 13 pt semibold):
+- Casilla **"Guardar el historial del portapapeles"**, activada por defecto. Debajo, en 11 pt `secondaryLabelColor`: "Ábrelo con ⌘⇧V. Mientras esté activo, ⌘⇧V no llega a las demás apps. No se guarda lo que las apps de contraseñas marcan como privado."
+  - Activarla: `clipboardTool.start()`. Apagarla: `clipboardTool.stop()`. El historial guardado se conserva.
+- **"Conservar durante:"** menú con 24 horas, 7 días, 1 mes (por defecto) y 3 meses. Desactivado (gris) mientras la casilla esté apagada. Al cambiarlo se recorta el historial al instante.
+- Botón **"Borrar historial…"**, siempre activo (también con el historial apagado, porque lo guardado sigue en disco). Pide confirmación con una hoja: "¿Borrar todo el historial del portapapeles?", "Se borran todos los textos, imágenes y archivos guardados. No se puede deshacer.", con los botones "Borrar" (destructivo) y "Cancelar". Llama a `clipboardTool.clearHistory()`, que borra el JSON y las imágenes aunque la herramienta esté detenida.
+
+### 15.4 Valores guardados
+- En `UserDefaults.standard` (dominio `local.spotlight-light`), con las claves y valores por defecto juntos en `Sources/App/AppSettings.swift`:
+  - `clipboard.enabled`: `Bool`, por defecto `true`;
+  - `clipboard.retentionDays`: `Int`, uno de 1, 7, 30 y 90, por defecto 30. Cualquier otro valor cuenta como 30.
+- Al arrancar, `AppDelegate` lee los valores y solo arranca el historial si está activado.
+- Cada cambio se registra en el log (categoría `app`): activado o apagado, plazo nuevo e historial borrado.
+- **Archivos:** `Sources/App/AppSettings.swift` y `Sources/App/SettingsWindowController.swift`.
+

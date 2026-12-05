@@ -36,14 +36,23 @@ let package = Package(
             dependencies: ["WindowsCore", "SharedKit"],
             path: "Sources/Tools/Windows/WindowsTool"
         ),
+        .target(
+            name: "ClipboardCore",
+            path: "Sources/Tools/Clipboard/ClipboardCore"
+        ),
+        .target(
+            name: "ClipboardTool",
+            dependencies: ["ClipboardCore", "SharedKit"],
+            path: "Sources/Tools/Clipboard/ClipboardTool"
+        ),
         .executableTarget(
             name: "SpotlightLight",
-            dependencies: ["SearchTool", "WindowsTool", "SharedKit"],
+            dependencies: ["SearchTool", "WindowsTool", "ClipboardTool", "SharedKit"],
             path: "Sources/App"
         ),
         .executableTarget(
             name: "CoreChecks",
-            dependencies: ["SearchCore", "WindowsCore"],
+            dependencies: ["SearchCore", "WindowsCore", "ClipboardCore"],
             path: "Sources/CoreChecks"
         ),
     ],

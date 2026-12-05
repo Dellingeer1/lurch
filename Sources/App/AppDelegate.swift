@@ -1,22 +1,27 @@
 import AppKit
 import Carbon.HIToolbox
+import ClipboardTool
 import os
 import SearchTool
 import ServiceManagement
 import SharedKit
 import WindowsTool
 
-/// Coordina el ciclo de vida de la app, instancia única, argumentos, login item, F18 y el arranque de herramientas.
+/// Coordina el ciclo de vida de la app, instancia única, argumentos, login item, F18, Ajustes y el arranque de herramientas.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let appsGridHotKeyID: UInt32 = 2
 
     private let logger = Logger(subsystem: logSubsystem, category: "app")
+    private let settings = AppSettings()
 
     private let showOnLaunch: Bool
     private let debugMode: Bool
     private let unregisterLoginItem: Bool
     private let launchQuery: String?
+    private let openSettingsOnLaunch: Bool
+    private let showClipboardOnLaunch: Bool
+    private let clipboardDataDirectory: URL?
 
     private var appsGridHotKey: HotKey?
     private lazy var searchTool = SearchTool(
@@ -25,13 +30,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launchQuery: launchQuery
     )
     private lazy var windowsTool = WindowsTool(debugMode: debugMode)
+    private lazy var clipboardTool = ClipboardTool(
+        debugMode: debugMode,
+        showOnLaunch: showClipboardOnLaunch,
+        dataDirectory: clipboardDataDirectory,
+        retentionDays: settings.clipboardRetentionDays
+    )
+    private lazy var settingsWindowController: SettingsWindowController = {
+        let controller = SettingsWindowController(settings: settings)
+        controller.onClipboardEnabledChange = { [weak self] enabled in
+            guard let self else { return }
+            if enabled {
+                self.clipboardTool.start()
+            } else {
+                self.clipboardTool.stop()
+            }
+        }
+        controller.onRetentionDaysChange = { [weak self] days in
+            self?.clipboardTool.retentionDays = days
+        }
+        controller.onClearHistory = { [weak self] in
+            self?.clipboardTool.clearHistory()
+        }
+        return controller
+    }()
 
     override init() {
         let arguments = CommandLine.arguments
         self.showOnLaunch = arguments.contains("--show")
         self.debugMode = arguments.contains("--debug")
         self.unregisterLoginItem = arguments.contains("--unregister-login-item")
-        self.launchQuery = Self.parseQueryArgument(from: arguments)
+        self.launchQuery = Self.parseArgumentValue(flag: "--query", from: arguments)
+        self.openSettingsOnLaunch = arguments.contains("--settings")
+        self.showClipboardOnLaunch = arguments.contains("--show-clipboard")
+        if let dirPath = Self.parseArgumentValue(flag: "--clipboard-dir", from: arguments), !dirPath.isEmpty {
+            let expanded = (dirPath as NSString).expandingTildeInPath
+            self.clipboardDataDirectory = URL(fileURLWithPath: expanded, isDirectory: true)
+        } else {
+            self.clipboardDataDirectory = nil
+        }
         super.init()
     }
 
@@ -70,20 +107,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             logger.error("No se pudo registrar F18 (OSStatus \(appsStatus))")
         }
 
+        searchTool.onOpenSettings = { [weak self] in
+            self?.openSettings()
+        }
+        clipboardTool.onOpenSettings = { [weak self] in
+            self?.openSettings()
+        }
+
         searchTool.start()
         windowsTool.start()
+
+        if settings.clipboardEnabled {
+            clipboardTool.start()
+        } else {
+            logger.info("Historial del portapapeles desactivado en Ajustes")
+        }
+
+        if openSettingsOnLaunch {
+            openSettings()
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        searchTool.showPanel()
+        openSettings()
         return false
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        clipboardTool.stop()
         searchTool.stop()
         windowsTool.stop()
         appsGridHotKey?.unregister()
         appsGridHotKey = nil
+    }
+
+    private func openSettings() {
+        settingsWindowController.show()
     }
 
     private func openApplication(at url: URL) {
@@ -190,8 +249,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .contains { $0.processIdentifier != currentPID }
     }
 
-    private static func parseQueryArgument(from arguments: [String]) -> String? {
-        guard let index = arguments.firstIndex(of: "--query"), index + 1 < arguments.count else {
+    private static func parseArgumentValue(flag: String, from arguments: [String]) -> String? {
+        guard let index = arguments.firstIndex(of: flag), index + 1 < arguments.count else {
             return nil
         }
         return arguments[index + 1]

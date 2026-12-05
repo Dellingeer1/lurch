@@ -23,6 +23,7 @@ func check(_ condition: Bool, _ message: String) {
 
 runSearchChecks()
 runWindowsChecks()
+runClipboardChecks()
 
 print("\(CheckRunner.passed)/\(CheckRunner.total) OK")
 if CheckRunner.passed != CheckRunner.total {

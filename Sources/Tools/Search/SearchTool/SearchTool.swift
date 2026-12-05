@@ -9,6 +9,8 @@ import SharedKit
 public final class SearchTool: NSObject, NSWindowDelegate {
     private static let hotKeyID: UInt32 = 10
 
+    public var onOpenSettings: (() -> Void)?
+
     private let logger = Logger(subsystem: logSubsystem, category: "search")
 
     private let showOnLaunch: Bool
@@ -18,8 +20,11 @@ public final class SearchTool: NSObject, NSWindowDelegate {
     private var searchHotKey: HotKey?
     private lazy var searchController = SearchController(debugMode: debugMode)
     private let searchViewController = SearchViewController()
-    private lazy var panel: SearchPanel = {
-        let panel = SearchPanel()
+    private lazy var panel: FloatingPanel = {
+        let panel = FloatingPanel(
+            width: Theme.panelWidth,
+            initialHeight: Theme.panelHeight(forResultCount: 0)
+        )
         panel.contentViewController = searchViewController
         panel.delegate = self
         panel.onKeyDown = { [weak self] event in
@@ -167,6 +172,10 @@ public final class SearchTool: NSObject, NSWindowDelegate {
         }
         searchViewController.onCopyPath = { [weak self] candidate in
             self?.copyCandidatePath(candidate)
+        }
+        searchViewController.onOpenSettings = { [weak self] in
+            self?.hidePanel(reason: "settings")
+            self?.onOpenSettings?()
         }
     }
 
