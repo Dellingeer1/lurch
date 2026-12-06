@@ -1,12 +1,13 @@
 # Lurch
 
-**Versión 1.1.0**
+**Versión 1.2.0**
 
 Lleva el nombre de Lurch, el mayordomo de los Locos Addams, a tono con el ícono. Es una app de código abierto (licencia MIT) para macOS que corre en segundo plano (sin ícono en el Dock y con un ícono en la barra de menús —monóculo, bigote y pajarita—) y reúne varias herramientas en Swift 6 y AppKit, sin dependencias externas:
 
 - **Búsqueda y cuadrícula de apps** (reemplazo del buscador de Alfred): `⌘Space` abre un panel flotante en el centro de la pantalla donde escribes para abrir apps, archivos y carpetas al instante, o eliges entre tus apps en cuadrícula cuando el campo está vacío. Usa un catálogo en memoria para apps, el índice de Spotlight (`MDQuery`) para archivos (sin indexador propio) y aprende qué eliges para cada consulta.
 - **Gestión de ventanas** (reemplazo de Rectangle): atajos `⌃⌥` y arrastre a bordes o esquinas para acomodar ventanas en mitades, cuartos y pantalla maximizada.
 - **Historial del portapapeles** (`⌘⇧V`): guarda los textos, imágenes y archivos que copias para buscarlos al instante con vista previa y pegarlos directo en la app donde estabas.
+- **Íconos de la barra de menús** (reemplazo de Hidden Bar): oculta los íconos de la barra que no necesitas ver siempre y muéstralos con un clic; mantén `⌘` sobre la barra para elegir cuáles se ocultan *(opcional, apagado por defecto en Ajustes)*.
 - **Barra de menús, Ajustes y actualizaciones**: menú rápido en la barra, ventana de Ajustes para encender o apagar cada herramienta, arranque al iniciar sesión y actualización desde GitHub en un clic.
 
 ## Requisitos
@@ -18,11 +19,11 @@ Lleva el nombre de Lurch, el mayordomo de los Locos Addams, a tono con el ícono
 
 ## Instalar
 
-1. Descarga `Lurch-<versión>.zip` (por ejemplo, `Lurch-1.1.0.zip`) desde [la última release en GitHub](https://github.com/Dellingeer1/lurch/releases/latest).
+1. Descarga `Lurch-<versión>.zip` (por ejemplo, `Lurch-1.2.0.zip`) desde [la última release en GitHub](https://github.com/Dellingeer1/lurch/releases/latest).
 2. Abre el archivo `.zip` para descomprimirlo y mueve **Lurch.app** a la carpeta **Aplicaciones** (`/Applications` o `~/Applications`).
 3. **Primera apertura (Gatekeeper):** la app no está notarizada por Apple (requiere una cuenta de desarrollador de pago), así que la primera vez macOS la bloqueará. Ve a **Configuración del Sistema → Privacidad y seguridad** y pulsa **Abrir igualmente**. Solo hace falta hacerlo la primera vez; las actualizaciones posteriores conservan la firma y no vuelven a pedirlo.
 4. Al abrirse verás la ventana de **Ajustes**, donde puedes revisar **Abrir al iniciar sesión** (activado por defecto cuando la app está en Aplicaciones) y cada herramienta.
-5. **Permiso de Accesibilidad:** necesario para ordenar ventanas y para que el historial del portapapeles pegue directamente (`⌘V`). Activa `Lurch` una sola vez en **Configuración del Sistema → Privacidad y seguridad → Accesibilidad**.
+5. **Permiso de Accesibilidad:** necesario para ordenar ventanas, para que el historial del portapapeles pegue directamente (`⌘V`) y para mostrar la guía con `⌘` de la barra de menús. Activa `Lurch` una sola vez en **Configuración del Sistema → Privacidad y seguridad → Accesibilidad**.
 
 > **Sobre `fn+F4`:** la reasignación de `fn+F4` para abrir la cuadrícula de apps de macOS (`Apps.app`) utiliza `hidutil` mediante un LaunchAgent y **solo se instala al compilar e instalar desde el código** con `./scripts/install.sh` (ver [Tecla de Apps (fn+F4)](#tecla-de-apps-fnf4)). Si instalas la app descargada desde GitHub, todas las demás herramientas funcionan igual.
 
@@ -78,7 +79,7 @@ Con el campo vacío, debajo de la barra aparecen tus apps en cuadrícula: arriba
 
 También funcionan `⌘A`, `⌘V`, `⌘X` y `⌘Z` dentro del campo de búsqueda, y `⌫`/`⌦` limpia el autocompletado sin volver a aplicarlo hasta la siguiente inserción.
 
-`⌘Q` dentro del panel (y en Ajustes) solo oculta o cierra esa ventana para no dejar sin efecto el resto de herramientas (`⌘Space`, `fn+F4`, ventanas y portapapeles). La forma normal de cerrar la aplicación por completo es elegir **Salir de Lurch** en el menú del ícono de la barra de menús; también puedes cerrarla desde la terminal:
+`⌘Q` dentro del panel (y en Ajustes) solo oculta o cierra esa ventana para no dejar sin efecto el resto de herramientas (`⌘Space`, `fn+F4`, ventanas, portapapeles e íconos de la barra de menús). La forma normal de cerrar la aplicación por completo es elegir **Salir de Lurch** en el menú del ícono de la barra de menús; también puedes cerrarla desde la terminal:
 
 ```zsh
 osascript -e 'quit app id "io.github.dellingeer1.lurch"'
@@ -142,15 +143,33 @@ Al arrastrar una ventana por su barra de título hasta un borde o esquina aparec
 
 #### Permiso de Accesibilidad
 
-La herramienta usa la API de Accesibilidad de macOS para leer y mover ventanas de otras aplicaciones (y simular `⌘V` al pegar desde el portapapeles). Concede el permiso una sola vez en **Configuración del Sistema → Privacidad y seguridad → Accesibilidad** activando `Lurch`:
+La herramienta usa la API de Accesibilidad de macOS para leer y mover ventanas de otras aplicaciones (además de simular `⌘V` al pegar desde el portapapeles y habilitar la guía con `⌘` de la barra de menús). Concede el permiso una sola vez en **Configuración del Sistema → Privacidad y seguridad → Accesibilidad** activando `Lurch`:
 
 - Si falta el permiso al arrancar o al pulsar un atajo `⌃⌥`, Lurch muestra el diálogo del sistema para ir a ese ajuste (el arrastre sin permiso se ignora en silencio).
 - En cuanto lo activas funciona al instante, sin necesidad de reiniciar la app.
 - Las actualizaciones oficiales conservan la misma firma para mantener este permiso. Si compilas por tu cuenta con un certificado estable (`SIGN_IDENTITY`), macOS también conserva el permiso entre compilaciones.
 
+### Íconos de la barra de menús
+
+Reemplaza a **Hidden Bar**: oculta los íconos de la barra de menús que no necesitas ver siempre y los muestra con un clic en el ícono de Lurch. Viene **apagada por defecto** (en **Ajustes → Barra de menús**, interruptor **Ocultar íconos de la barra de menús**) para no cambiar el clic del ícono a quien no lo pida, y requiere que el ícono de Lurch esté visible (**General → Mostrar en la barra de menús**).
+
+Con la función encendida:
+
+- **Clic en el ícono de Lurch:** un clic izquierdo muestra u oculta los íconos; **clic derecho** o **`⌃`-clic** abre el menú de siempre.
+- **Cómo elegir qué se oculta:**
+  1. Al encenderla aparece una línea separadora a la izquierda del ícono de Lurch (la primera vez macOS la coloca a la izquierda de todos los íconos, así que al principio no se oculta nada).
+  2. Mantén **`⌘`** (sin `⇧`, `⌥` ni `⌃`) con el mouse sobre la barra de menús: se muestran todos los íconos, la línea se pinta del color de acento y debajo aparece la guía con **"Ocultos"** a la izquierda (o **"← Arrastra aquí para ocultar"** si todavía no hay ninguno) y **"Siempre visibles"** a la derecha. *(Esta guía requiere el permiso de Accesibilidad; si falta, el clic en el ícono de Lurch funciona igual.)*
+  3. Sin soltar `⌘`, arrastra cada ícono a un lado u otro de la línea separadora.
+  4. Suelta `⌘`: todo lo que quedó a la izquierda de la línea desaparece. macOS guarda la posición de cada ícono y de la línea entre reinicios; si apagas la función o cierras Lurch, todos los íconos vuelven a verse.
+- **Ocultado automático:** tras mostrar los íconos con un clic, Lurch vuelve a ocultarlos pasado el tiempo configurado en **Volver a ocultarlos** (**10 segundos** por defecto; también **5 segundos**, **30 segundos**, **Al minuto** o **Nunca**). Cuando vence la espera, la pospone **2 segundos** si el cursor está sobre la barra, si la guía con `⌘` sigue activa, si mantienes apretado el botón izquierdo del mouse o si hay algún menú abierto.
+- **Aviso del notch:** en Mac con notch, si quedan íconos tapados detrás del notch, la etiqueta **"Ocultos"** de la guía indica cuántos no caben (`· N no caben por el notch` o `· 1 no cabe por el notch`).
+- **El ícono de Lurch a la derecha de la línea:** si mueves el ícono de Lurch a la izquierda de la línea separadora, Lurch no oculta nada (para no esconder su propio botón) y muestra el aviso *"Mueve el ícono de Lurch (con ⌘) a la derecha de la línea para poder ocultar."* durante 4 segundos.
+- **Otros gestores de íconos:** si usas **Hidden Bar**, **Ice** o **Bartender**, ciérralo (Lurch no los cierra por su cuenta), ya que dos separadores a la vez se estorban.
+- **Quitar íconos que nunca usas:** macOS permite sacar íconos de la barra sin cerrar la app desde **Configuración del Sistema → Barra de menús** (accesible con el botón **Abrir Barra de menús…** en Ajustes).
+
 ### Barra de menús y ciclo de vida
 
-Lurch muestra un **ícono en la barra de menús** (monóculo, bigote y pajarita, desde [Resources/MenuBarIcon.svg](Resources/MenuBarIcon.svg)) mientras está en ejecución. Al hacer clic se abre su menú:
+Lurch muestra un **ícono en la barra de menús** (monóculo, bigote y pajarita, desde [Resources/MenuBarIcon.svg](Resources/MenuBarIcon.svg)) mientras está en ejecución. Por defecto cualquier clic abre su menú; cuando **Ocultar íconos de la barra de menús** está encendido, el clic izquierdo muestra u oculta los íconos y el menú se abre con **clic derecho** o **`⌃`-clic**:
 
 | Opción | Atajo en menú | Qué hace |
 |---|---|---|
@@ -160,7 +179,7 @@ Lurch muestra un **ícono en la barra de menús** (monóculo, bigote y pajarita,
 | **Ajustes…** | `⌘,` | Abre la ventana de Ajustes |
 | **Salir de Lurch** | `⌘Q` | Detiene las herramientas y cierra la app por completo |
 
-Los atajos del menú solo actúan cuando el menú está desplegado, por lo que no interfieren con los atajos globales. El ícono puede ocultarse desde Ajustes (**Mostrar en la barra de menús**).
+Los atajos del menú solo actúan cuando el menú está desplegado, por lo que no interfieren con los atajos globales. El ícono puede ocultarse desde Ajustes (**Mostrar en la barra de menús**); si lo ocultas, también se detiene la ocultación de íconos de la barra y todos quedan a la vista.
 
 - **Abrir la app** (desde Aplicaciones, Finder, el buscador u `open`), esté corriendo o no, abre la ventana de **Ajustes**. Así puedes volver a Ajustes incluso si ocultaste el ícono de la barra de menús.
 - **Al iniciar sesión** (cuando arranca como ítem de inicio) lo hace en silencio, sin abrir ninguna ventana (solo muestra el ícono en la barra de menús si está visible).
@@ -174,12 +193,16 @@ Puedes abrir **Ajustes de Lurch** abriendo la app, eligiendo **Ajustes…** en e
 - **General**
   - **Abrir al iniciar sesión** *(activado por defecto)*: Lurch arranca solo al encender el Mac, sin abrir ventanas. Solo está disponible con la app instalada en `~/Applications` o `/Applications` (en otra ruta el interruptor queda desactivado). Si macOS pide aprobación del usuario, muestra un aviso con el botón **Abrir Ítems de inicio…** para aprobarla en Configuración del Sistema.
   - **Mostrar en la barra de menús** *(activado por defecto)*: muestra u oculta al instante el ícono de la barra de menús.
-  - **Permiso de Accesibilidad**: muestra **Concedido** si ya está autorizado, o el botón **Abrir Configuración…** para ir a **Configuración del Sistema → Privacidad y seguridad → Accesibilidad**.
+  - **Permiso de Accesibilidad**: muestra **Concedido** si ya está autorizado, o el botón **Abrir Configuración…** para ir a **Configuración del Sistema → Privacidad y seguridad → Accesibilidad** (*"Lo usan Ventanas, el pegado directo del portapapeles y la guía con ⌘ de la barra de menús."*).
 - **Búsqueda**
   - **Buscar con ⌘Space** *(activado por defecto)*: activa o detiene el buscador (al apagarlo oculta el panel si estaba abierto y libera `⌘Space`).
   - **Abrir Apps con fn+F4** *(activado por defecto)*: registra o quita el atajo `F18` que abre `Apps.app` (la reasignación de `fn+F4` a `F18` solo se instala con `./scripts/install.sh` desde el código fuente; apagado, `fn+F4` no hace nada).
 - **Ventanas**
   - **Ordenar ventanas** *(activado por defecto)*: activa o detiene los atajos `⌃⌥` y el arrastre a los bordes y esquinas.
+- **Barra de menús**
+  - **Ocultar íconos de la barra de menús** *(apagado por defecto)*: activa o detiene la ocultación de íconos (*"Haz clic en el ícono de Lurch para mostrarlos u ocultarlos. Para elegir cuáles, mantén ⌘ con el mouse sobre la barra y arrastra cada ícono a un lado u otro de la línea."*). Si **Mostrar en la barra de menús** está apagado en General, el interruptor queda desactivado (*"Necesita el ícono de Lurch en la barra de menús (General)."*); si hay otro gestor abierto (Hidden Bar, Ice o Bartender), avisa para que lo cierres.
+  - **Volver a ocultarlos**: elige cuándo se ocultan de nuevo tras mostrarlos con un clic: **A los 5 segundos**, **A los 10 segundos** *(por defecto)*, **A los 30 segundos**, **Al minuto** o **Nunca**. Se desactiva mientras el interruptor anterior esté apagado o desactivado.
+  - **Quitar los íconos que nunca usas**: botón **Abrir Barra de menús…** para abrir **Configuración del Sistema → Barra de menús** y sacar íconos de la barra sin cerrar sus apps.
 - **Portapapeles**
   - **Guardar el historial del portapapeles** *(activado por defecto)*: activa o detiene el historial del portapapeles y el atajo `⌘⇧V` (al apagarlo se conserva el historial ya guardado).
   - **Conservar durante**: elige el plazo entre **24 horas**, **7 días**, **1 mes** *(por defecto)* y **3 meses**. Se desactiva cuando el historial está apagado y recorta el historial al instante al cambiarlo.
@@ -259,7 +282,7 @@ Con la opción de macOS *"Usar F1, F2… como teclas de función estándar"* act
 
 ```zsh
 swift build                   # Compila en debug (debe quedar con 0 warnings)
-swift run CoreChecks          # Ejecuta las pruebas de SearchCore, WindowsCore, ClipboardCore y UpdatesCore (no hay XCTest)
+swift run CoreChecks          # Ejecuta las pruebas de SearchCore, WindowsCore, ClipboardCore, UpdatesCore y MenuBarCore (no hay XCTest)
 swift scripts/make-icon.swift # Regenera Resources/AppIcon.icns desde Resources/AppIcon.svg
 ./scripts/build.sh            # Compila en release (arm64) y arma build/Lurch.app (ad-hoc)
 ./scripts/build.sh --run      # Igual que build.sh, cierra la instancia previa y la abre
@@ -292,7 +315,7 @@ open "build/Lurch.app" --args --show --debug --query "saf"
 
 Usa siempre `/usr/bin/log`: en `zsh`, `log` sin ruta es un comando interno de la shell y no hace nada. Los mensajes de nivel `info` no se guardan en disco, así que `log show` no los devuelve; hay que dejar `log stream` abierto mientras lanzas o pruebas la app.
 
-El subsystem `io.github.dellingeer1.lurch` usa las categorías `app` (ciclo de vida, barra de menús, inicio de sesión, Ajustes y `F18`), `search` (panel, catálogo y búsquedas), `windows` (atajos, arrastre y Accesibilidad), `clipboard` (historial del portapapeles) y `updates` (revisión, descarga, verificación de firma, reemplazo y reinicio).
+El subsystem `io.github.dellingeer1.lurch` usa las categorías `app` (ciclo de vida, barra de menús, inicio de sesión, Ajustes y `F18`), `search` (panel, catálogo y búsquedas), `windows` (atajos, arrastre y Accesibilidad), `clipboard` (historial del portapapeles), `updates` (revisión, descarga, verificación de firma, reemplazo y reinicio) y `menubar` (ocultación de íconos de la barra de menús, guía con `⌘` y detección de otros gestores).
 
 ### Estructura del proyecto
 
@@ -328,16 +351,22 @@ Sources/
     Updates/
       UpdatesCore/              target "UpdatesCore" (sin AppKit): AppVersion, ReleaseInfo y UpdateCheck.
       UpdatesTool/              target "UpdatesTool" (AppKit + Security): UpdatesTool.
+    MenuBar/
+      MenuBarCore/              target "MenuBarCore" (sin AppKit): MenuBarGeometry, MenuBarZones,
+                                CommandRevealTracker y AutoHidePolicy.
+      MenuBarTool/              target "MenuBarTool" (AppKit): MenuBarTool, SeparatorItem,
+                                MenuBarGuidePanel y StatusBarWindows.
   CoreChecks/                   target ejecutable "CoreChecks": main.swift, SearchChecks.swift,
-                                WindowsChecks.swift, ClipboardChecks.swift y UpdatesChecks.swift.
+                                WindowsChecks.swift, ClipboardChecks.swift, UpdatesChecks.swift
+                                y MenuBarChecks.swift.
 ```
 
 - **Reglas de dependencia:** `Lurch` (`App`) → `*Tool` → `*Core` y `SharedKit`. Una herramienta **nunca** importa otra herramienta. Los targets `*Core` no importan AppKit ni `SharedKit`. `CoreChecks` solo depende de los targets `*Core`.
-- **IDs de atajos de Carbon:** App `1–9` (`F18 = 2`), Search `10–19` (`⌘Space = 10`), Windows `20–39` (`20–25` para los atajos `⌃⌥`) y Clipboard `40–49` (`⌘⇧V = 40`). `UpdatesTool` no registra atajos.
+- **IDs de atajos de Carbon:** App `1–9` (`F18 = 2`), Search `10–19` (`⌘Space = 10`), Windows `20–39` (`20–25` para los atajos `⌃⌥`), Clipboard `40–49` (`⌘⇧V = 40`) y MenuBar `50–59` (reservados; no registra atajos). `UpdatesTool` tampoco registra atajos.
 - **Cómo agregar una herramienta nueva:** crea `Sources/Tools/<Nombre>/<Nombre>Core` y `<Nombre>Tool`, declara sus targets en [Package.swift](Package.swift), documenta su diseño en `docs/<NOMBRE>.md`, añade sus comprobaciones en `Sources/CoreChecks/<Nombre>Checks.swift` (invocándolas desde [Sources/CoreChecks/main.swift](Sources/CoreChecks/main.swift)) y créala/arráncala en [Sources/App/AppDelegate.swift](Sources/App/AppDelegate.swift) con `start()` y `stop()`.
-- **Otros archivos:** [Resources/Info.plist](Resources/Info.plist) (`io.github.dellingeer1.lurch`, `LSUIElement = true`, versión `1.1.0`), `Resources/AppIcon.svg` (edítalo y corre `swift scripts/make-icon.swift` para regenerar `Resources/AppIcon.icns`), `Resources/MenuBarIcon.svg` (ícono de la barra de menús), `scripts/` (`make-icon.swift`, `build.sh`, `install.sh`, `uninstall.sh`, `release.sh`), `docs/releases/` (notas por versión) y `LICENSE`.
+- **Otros archivos:** [Resources/Info.plist](Resources/Info.plist) (`io.github.dellingeer1.lurch`, `LSUIElement = true`, versión `1.2.0`), `Resources/AppIcon.svg` (edítalo y corre `swift scripts/make-icon.swift` para regenerar `Resources/AppIcon.icns`), `Resources/MenuBarIcon.svg` (ícono de la barra de menús), `scripts/` (`make-icon.swift`, `build.sh`, `install.sh`, `uninstall.sh`, `release.sh`), `docs/releases/` (notas por versión) y `LICENSE`.
 
-La especificación general, de búsqueda y de actualizaciones está en [docs/SPEC.md](docs/SPEC.md), la de ventanas en [docs/WINDOWS.md](docs/WINDOWS.md), la del portapapeles en [docs/CLIPBOARD.md](docs/CLIPBOARD.md) y las reglas de trabajo en [AGENTS.md](AGENTS.md).
+La especificación general, de búsqueda y de actualizaciones está en [docs/SPEC.md](docs/SPEC.md), la de ventanas en [docs/WINDOWS.md](docs/WINDOWS.md), la del portapapeles en [docs/CLIPBOARD.md](docs/CLIPBOARD.md), la de íconos de la barra de menús en [docs/MENUBAR.md](docs/MENUBAR.md) y las reglas de trabajo en [AGENTS.md](AGENTS.md).
 
 ### Publicar una versión
 
@@ -414,6 +443,19 @@ El bundle incluye `CFBundleAllowMixedLocalizations = true` en [Resources/Info.pl
 ### Un archivo no aparece en los resultados
 
 La búsqueda de archivos depende por completo del índice de Spotlight (`MDQuery`). Si una carpeta está excluida en **Configuración del Sistema → Spotlight → Privacidad de búsqueda** o aún no terminó de indexarse, Lurch tampoco la verá. Recuerda además que los archivos recién aparecen a partir del tercer carácter escrito (antes solo se muestran apps y rutas ya elegidas).
+
+### Mantener ⌘ sobre la barra no muestra la guía
+
+- **Falta el permiso de Accesibilidad:** la guía usa un monitor global de teclas modificadoras que macOS solo entrega con ese permiso. Activa `Lurch` en **Configuración del Sistema → Privacidad y seguridad → Accesibilidad**.
+- **`⌘` tiene que estar solo:** sin `⇧`, `⌥` ni `⌃` (por eso atajos como `⌘⇧V` no despliegan nada).
+- **El mouse tiene que estar sobre la barra de menús:** mantén `⌘` solo con el cursor dentro de la franja de la barra de menús.
+- **Permiso concedido con la función ya encendida:** si activaste el permiso de Accesibilidad mientras **Ocultar íconos de la barra de menús** ya estaba encendido, apágalo y vuelve a encenderlo en Ajustes.
+
+### No se ocultan los íconos
+
+- **El ícono de Lurch quedó a la izquierda de la línea:** Lurch no oculta los íconos si su propio botón quedaría oculto (y muestra el aviso *"Mueve el ícono de Lurch (con ⌘) a la derecha de la línea para poder ocultar."*). Mantén `⌘` y arrastra el ícono de Lurch a la derecha de la línea separadora.
+- **Hay otro gestor de íconos abierto:** si tienes **Hidden Bar**, **Ice** o **Bartender** abierto, los dos separadores se estorban. Ciérralo (los Ajustes también muestran un aviso cuando detectan alguno abierto).
+- **La función está apagada o el ícono de Lurch está oculto:** comprueba en **Ajustes → Barra de menús** que **Ocultar íconos de la barra de menús** esté encendido y en **General** que **Mostrar en la barra de menús** esté activo (si ocultas el ícono de Lurch, la función se detiene y todo queda a la vista).
 
 ## Licencia
 

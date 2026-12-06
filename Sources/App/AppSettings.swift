@@ -9,6 +9,8 @@ final class AppSettings {
         static let searchEnabled = "search.enabled"
         static let appsGridEnabled = "appsGrid.enabled"
         static let windowsEnabled = "windows.enabled"
+        static let menuBarEnabled = "menuBar.enabled"
+        static let menuBarAutoHideSeconds = "menuBar.autoHideSeconds"
         static let clipboardEnabled = "clipboard.enabled"
         static let clipboardRetentionDays = "clipboard.retentionDays"
         static let updatesAutoCheck = "updates.autoCheck"
@@ -19,9 +21,12 @@ final class AppSettings {
     static let defaultSearchEnabled = true
     static let defaultAppsGridEnabled = true
     static let defaultWindowsEnabled = true
+    static let defaultMenuBarEnabled = false
+    static let defaultMenuBarAutoHideSeconds = 10
     static let defaultClipboardEnabled = true
     static let defaultClipboardRetentionDays = 30
     static let defaultUpdatesAutoCheck = true
+    static let validMenuBarAutoHideSeconds: Set<Int> = [0, 5, 10, 30, 60]
     static let validRetentionDays: Set<Int> = [1, 7, 30, 90]
 
     private let defaults: UserDefaults
@@ -55,6 +60,23 @@ final class AppSettings {
         set { defaults.set(newValue, forKey: Keys.windowsEnabled) }
     }
 
+    var menuBarEnabled: Bool {
+        get { bool(forKey: Keys.menuBarEnabled, default: Self.defaultMenuBarEnabled) }
+        set { defaults.set(newValue, forKey: Keys.menuBarEnabled) }
+    }
+
+    var menuBarAutoHideSeconds: Int {
+        get {
+            guard let raw = defaults.object(forKey: Keys.menuBarAutoHideSeconds) as? Int else {
+                return Self.defaultMenuBarAutoHideSeconds
+            }
+            return Self.sanitizedMenuBarAutoHideSeconds(raw)
+        }
+        set {
+            defaults.set(Self.sanitizedMenuBarAutoHideSeconds(newValue), forKey: Keys.menuBarAutoHideSeconds)
+        }
+    }
+
     var clipboardEnabled: Bool {
         get { bool(forKey: Keys.clipboardEnabled, default: Self.defaultClipboardEnabled) }
         set { defaults.set(newValue, forKey: Keys.clipboardEnabled) }
@@ -75,6 +97,10 @@ final class AppSettings {
     var updatesAutoCheck: Bool {
         get { bool(forKey: Keys.updatesAutoCheck, default: Self.defaultUpdatesAutoCheck) }
         set { defaults.set(newValue, forKey: Keys.updatesAutoCheck) }
+    }
+
+    static func sanitizedMenuBarAutoHideSeconds(_ seconds: Int) -> Int {
+        validMenuBarAutoHideSeconds.contains(seconds) ? seconds : defaultMenuBarAutoHideSeconds
     }
 
     static func sanitizedRetentionDays(_ days: Int) -> Int {

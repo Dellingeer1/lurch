@@ -25,6 +25,7 @@ runSearchChecks()
 runWindowsChecks()
 runClipboardChecks()
 runUpdatesChecks()
+runMenuBarChecks()
 
 print("\(CheckRunner.passed)/\(CheckRunner.total) OK")
 if CheckRunner.passed != CheckRunner.total {

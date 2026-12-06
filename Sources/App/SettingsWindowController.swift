@@ -16,6 +16,18 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private static let appManagementPreferencesURL = URL(
         string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles"
     )!
+    private static let menuBarPreferencesURL = URL(
+        string: "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension"
+    )!
+    private static let menuBarDefaultDescription = "Haz clic en el ícono de Lurch para mostrarlos u ocultarlos. Para elegir cuáles, mantén ⌘ con el mouse sobre la barra y arrastra cada ícono a un lado u otro de la línea."
+    private static let menuBarMissingIconDescription = "Necesita el ícono de Lurch en la barra de menús (General)."
+    private static let menuBarAutoHideOptions: [(title: String, seconds: Int)] = [
+        ("A los 5 segundos", 5),
+        ("A los 10 segundos", 10),
+        ("A los 30 segundos", 30),
+        ("Al minuto", 60),
+        ("Nunca", 0),
+    ]
     private static let relativeDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "es")
@@ -35,6 +47,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     var onSearchEnabledChange: ((Bool) -> Void)?
     var onAppsGridEnabledChange: ((Bool) -> Void)?
     var onWindowsEnabledChange: ((Bool) -> Void)?
+    var onMenuBarEnabledChange: ((Bool) -> Void)?
+    var onMenuBarAutoHideChange: ((Int) -> Void)?
+    var conflictingMenuBarManagerName: (() -> String?)?
     var onClipboardEnabledChange: ((Bool) -> Void)?
     var onRetentionDaysChange: ((Int) -> Void)?
     var onClearHistory: (() -> Void)?
@@ -138,6 +153,21 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         target: self,
         action: #selector(handleWindowsEnabledToggle)
     )
+    private lazy var menuBarEnabledSwitch = SettingsLayout.makeSmallSwitch(
+        target: self,
+        action: #selector(handleMenuBarEnabledToggle)
+    )
+    private var menuBarEnabledDescriptionLabel: NSTextField?
+    private let menuBarAutoHidePopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    private lazy var openMenuBarSettingsButton: NSButton = {
+        let button = NSButton(
+            title: "Abrir Barra de menús…",
+            target: self,
+            action: #selector(handleOpenMenuBarSettingsClick)
+        )
+        button.bezelStyle = .rounded
+        return button
+    }()
     private lazy var clipboardEnabledSwitch = SettingsLayout.makeSmallSwitch(
         target: self,
         action: #selector(handleClipboardEnabledToggle)
@@ -276,6 +306,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         settings.showMenuBarIcon = visible
         logger.info("Ajustes: ícono de la barra de menús \(visible ? "visible" : "oculto", privacy: .public)")
         onShowMenuBarIconChange?(visible)
+        refreshMenuBarState()
+        resizeWindowToFitContent(settingsWindow)
     }
 
     @objc private func handleOpenAccessibilityClick() {
@@ -301,6 +333,29 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         settings.windowsEnabled = enabled
         logger.info("Ajustes: ordenar ventanas \(enabled ? "activado" : "apagado", privacy: .public)")
         onWindowsEnabledChange?(enabled)
+    }
+
+    @objc private func handleMenuBarEnabledToggle() {
+        let enabled = (menuBarEnabledSwitch.state == .on)
+        settings.menuBarEnabled = enabled
+        refreshMenuBarState()
+        logger.info("Ajustes: ocultar íconos de la barra de menús \(enabled ? "activado" : "apagado", privacy: .public)")
+        onMenuBarEnabledChange?(enabled)
+    }
+
+    @objc private func handleMenuBarAutoHideChange() {
+        let selectedSeconds = AppSettings.sanitizedMenuBarAutoHideSeconds(menuBarAutoHidePopup.selectedTag())
+        settings.menuBarAutoHideSeconds = selectedSeconds
+        if selectedSeconds == 0 {
+            logger.info("Ajustes: volver a ocultar íconos cambiado a nunca")
+        } else {
+            logger.info("Ajustes: volver a ocultar íconos cambiado a \(selectedSeconds) segundos")
+        }
+        onMenuBarAutoHideChange?(selectedSeconds)
+    }
+
+    @objc private func handleOpenMenuBarSettingsClick() {
+        NSWorkspace.shared.open(Self.menuBarPreferencesURL)
     }
 
     @objc private func handleClipboardEnabledToggle() {
@@ -393,6 +448,15 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         let container = NSView()
         container.translatesAutoresizingMaskIntoConstraints = false
 
+        menuBarAutoHidePopup.translatesAutoresizingMaskIntoConstraints = false
+        menuBarAutoHidePopup.removeAllItems()
+        for option in Self.menuBarAutoHideOptions {
+            menuBarAutoHidePopup.addItem(withTitle: option.title)
+            menuBarAutoHidePopup.lastItem?.tag = option.seconds
+        }
+        menuBarAutoHidePopup.target = self
+        menuBarAutoHidePopup.action = #selector(handleMenuBarAutoHideChange)
+
         retentionPopup.translatesAutoresizingMaskIntoConstraints = false
         retentionPopup.removeAllItems()
         for option in Self.retentionOptions {
@@ -418,7 +482,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
         let accessibilityRow = SettingsLayout.makeRow(
             title: "Permiso de Accesibilidad",
-            description: "Lo usan Ventanas y el pegado directo del portapapeles.",
+            description: "Lo usan Ventanas, el pegado directo del portapapeles y la guía con ⌘ de la barra de menús.",
             control: accessibilityControlStack
         )
 
@@ -453,6 +517,29 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         let windowsSection = SettingsLayout.makeSection(
             title: "Ventanas",
             rows: [windowsRow.container]
+        )
+
+        let menuBarEnabledRow = SettingsLayout.makeRow(
+            title: "Ocultar íconos de la barra de menús",
+            description: Self.menuBarDefaultDescription,
+            control: menuBarEnabledSwitch
+        )
+        menuBarEnabledDescriptionLabel = menuBarEnabledRow.descriptionLabel
+
+        let menuBarAutoHideRow = SettingsLayout.makeRow(
+            title: "Volver a ocultarlos",
+            control: menuBarAutoHidePopup
+        )
+
+        let menuBarCleanRow = SettingsLayout.makeRow(
+            title: "Quitar los íconos que nunca usas",
+            description: "macOS puede sacarlos de la barra del todo, sin cerrar la app.",
+            control: openMenuBarSettingsButton
+        )
+
+        let menuBarSection = SettingsLayout.makeSection(
+            title: "Barra de menús",
+            rows: [menuBarEnabledRow.container, menuBarAutoHideRow.container, menuBarCleanRow.container]
         )
 
         let clipboardEnabledRow = SettingsLayout.makeRow(
@@ -499,6 +586,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             generalSection,
             searchSection,
             windowsSection,
+            menuBarSection,
             clipboardSection,
             updatesSection,
         ])
@@ -507,7 +595,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         sectionsStack.alignment = .leading
         sectionsStack.spacing = 18
 
-        for section in [generalSection, searchSection, windowsSection, clipboardSection, updatesSection] {
+        for section in [generalSection, searchSection, windowsSection, menuBarSection, clipboardSection, updatesSection] {
             NSLayoutConstraint.activate([
                 section.widthAnchor.constraint(equalTo: sectionsStack.widthAnchor),
             ])
@@ -542,6 +630,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         searchEnabledSwitch.state = settings.searchEnabled ? .on : .off
         appsGridEnabledSwitch.state = settings.appsGridEnabled ? .on : .off
         windowsEnabledSwitch.state = settings.windowsEnabled ? .on : .off
+        menuBarEnabledSwitch.state = settings.menuBarEnabled ? .on : .off
+        let autoHideSeconds = settings.menuBarAutoHideSeconds
+        if !menuBarAutoHidePopup.selectItem(withTag: autoHideSeconds) {
+            menuBarAutoHidePopup.selectItem(withTag: AppSettings.defaultMenuBarAutoHideSeconds)
+        }
 
         let clipboardEnabled = settings.clipboardEnabled
         clipboardEnabledSwitch.state = clipboardEnabled ? .on : .off
@@ -560,6 +653,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private func refreshSystemStates() {
         refreshLoginItemState()
         refreshAccessibilityState()
+        refreshMenuBarState()
     }
 
     private func refreshLoginItemState() {
@@ -593,6 +687,20 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         let trusted = AccessibilityPermission.isTrusted
         accessibilityGrantedView.isHidden = !trusted
         openAccessibilityButton.isHidden = trusted
+    }
+
+    private func refreshMenuBarState() {
+        let iconVisible = settings.showMenuBarIcon
+        menuBarEnabledSwitch.isEnabled = iconVisible
+        menuBarAutoHidePopup.isEnabled = iconVisible && settings.menuBarEnabled
+
+        var description = iconVisible
+            ? Self.menuBarDefaultDescription
+            : Self.menuBarMissingIconDescription
+        if let managerName = conflictingMenuBarManagerName?(), !managerName.isEmpty {
+            description += "\nCierra \(managerName): dos gestores de íconos a la vez se estorban."
+        }
+        menuBarEnabledDescriptionLabel?.stringValue = description
     }
 
     private func refreshUpdateStateUI() {

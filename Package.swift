@@ -54,14 +54,23 @@ let package = Package(
             dependencies: ["UpdatesCore", "SharedKit"],
             path: "Sources/Tools/Updates/UpdatesTool"
         ),
+        .target(
+            name: "MenuBarCore",
+            path: "Sources/Tools/MenuBar/MenuBarCore"
+        ),
+        .target(
+            name: "MenuBarTool",
+            dependencies: ["MenuBarCore", "SharedKit"],
+            path: "Sources/Tools/MenuBar/MenuBarTool"
+        ),
         .executableTarget(
             name: "Lurch",
-            dependencies: ["SearchTool", "WindowsTool", "ClipboardTool", "UpdatesTool", "SharedKit"],
+            dependencies: ["SearchTool", "WindowsTool", "ClipboardTool", "UpdatesTool", "MenuBarTool", "SharedKit"],
             path: "Sources/App"
         ),
         .executableTarget(
             name: "CoreChecks",
-            dependencies: ["SearchCore", "WindowsCore", "ClipboardCore", "UpdatesCore"],
+            dependencies: ["SearchCore", "WindowsCore", "ClipboardCore", "UpdatesCore", "MenuBarCore"],
             path: "Sources/CoreChecks"
         ),
     ],

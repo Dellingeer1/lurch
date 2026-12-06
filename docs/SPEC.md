@@ -239,6 +239,7 @@ Con el mouse: clic selecciona, doble clic abre.
 10. **Historial del portapapeles y Ajustes:** `docs/CLIPBOARD.md` y sección 15. Incluye mover a `SharedKit` lo común de los paneles (`docs/CLIPBOARD.md`, sección 8) y ⌘, en la búsqueda.
 11. **Barra de menús, arranque y Ajustes completos:** sección 16 y la sección 15 reescrita.
 12. **Actualizaciones y publicación:** sección 17. Con esto sale la versión 1.1.0, la primera pública y de código abierto.
+13. **Íconos de la barra de menús:** `docs/MENUBAR.md`. Reemplaza a Hidden Bar y cambia el clic del mayordomo cuando está encendida (sección 16.1). Sale en la versión 1.2.0.
 
 Estado: la fase 3 está hecha. Faltan tres correcciones del motor (fase 3.1): importar `filecache` de Alfred (6.1), las excepciones de la penalización por `Library` (6) y la política de carga de elementos conocidos (5.5).
 
@@ -362,7 +363,7 @@ Mismo panel, mismos colores y mismo ancho (**640 pt**). La vista Apps de macOS m
 
 ## 14. Arquitectura por herramientas (fase 8)
 
-Lurch deja de ser solo un buscador: es el **mayordomo** del usuario, una sola app de barra (sin Dock) que aloja varias **herramientas** de calidad de vida. Hoy son la búsqueda (con la cuadrícula de apps), la gestión de ventanas y el historial del portapapeles. Más adelante podría sumarse, por ejemplo, un limpiador de apps. Cada herramienta vive separada en el repositorio, con su lógica pura probada aparte.
+Lurch deja de ser solo un buscador: es el **mayordomo** del usuario, una sola app de barra (sin Dock) que aloja varias **herramientas** de calidad de vida. Hoy son la búsqueda (con la cuadrícula de apps), la gestión de ventanas, el historial del portapapeles y, desde la fase 13, la ocultación de íconos de la barra de menús. Más adelante podría sumarse, por ejemplo, un limpiador de apps. Cada herramienta vive separada en el repositorio, con su lógica pura probada aparte.
 
 ### 14.1 Por qué una sola app
 - Un solo proceso residente, un solo permiso por tipo (Accesibilidad, Acceso total al disco), un solo login item y una sola firma.
@@ -398,14 +399,18 @@ Sources/
     Updates/
       UpdatesCore/              target "UpdatesCore" (sin AppKit): versiones, release de GitHub y cuándo revisar
       UpdatesTool/              target "UpdatesTool": revisar, descargar, verificar firma, reemplazar y reiniciar
+    MenuBar/
+      MenuBarCore/              target "MenuBarCore" (sin AppKit): geometría de la barra, zonas, guía con ⌘ y
+                                cuándo volver a ocultar (ver docs/MENUBAR.md)
+      MenuBarTool/              target "MenuBarTool" (AppKit): separador, monitores de ⌘ y panel guía
   CoreChecks/                   ejecutable de pruebas: main.swift (runner y resumen), SearchChecks.swift,
-                                WindowsChecks.swift, ClipboardChecks.swift y UpdatesChecks.swift. Depende solo de los targets *Core
+                                WindowsChecks.swift, ClipboardChecks.swift, UpdatesChecks.swift y MenuBarChecks.swift. Depende solo de los targets *Core
 ```
 - **Reglas de dependencia:** `App` → `*Tool` → `*Core` y `SharedKit`. Una herramienta **nunca** importa otra herramienta. Los `*Core` no importan AppKit ni `SharedKit`. `CoreChecks` solo depende de los `*Core`.
-- **Contrato de una herramienta:** una clase `@MainActor` con `start()` (registra sus atajos y monitores) y `stop()` (los quita), creada por `AppDelegate`. Con tres herramientas sigue sin hacer falta un protocolo común: `AppDelegate` las llama una por una.
-- **Ids de atajos de Carbon** (para que no choquen): App 1–9 (F18 = 2), Search 10–19 (⌘Space = 10), Windows 20–39, Clipboard 40–49 (⌘⇧V = 40).
-- **Logs:** subsystem `io.github.dellingeer1.lurch` y una categoría por herramienta (`app`, `search`, `windows`, `clipboard` y `updates`). Los Ajustes registran en `app`.
-- **Documentación:** `docs/SPEC.md` sigue siendo la spec general y la de la búsqueda (secciones 1–14). Cada herramienta nueva tiene su propio documento: `docs/WINDOWS.md` y `docs/CLIPBOARD.md`.
+- **Contrato de una herramienta:** una clase `@MainActor` con `start()` (registra sus atajos y monitores) y `stop()` (los quita), creada por `AppDelegate`. Con cinco herramientas sigue sin hacer falta un protocolo común: `AppDelegate` las llama una por una.
+- **Ids de atajos de Carbon** (para que no choquen): App 1–9 (F18 = 2), Search 10–19 (⌘Space = 10), Windows 20–39, Clipboard 40–49 (⌘⇧V = 40), MenuBar 50–59 (reservados: hoy no tiene atajos).
+- **Logs:** subsystem `io.github.dellingeer1.lurch` y una categoría por herramienta (`app`, `search`, `windows`, `clipboard`, `updates` y `menubar`). Los Ajustes registran en `app`.
+- **Documentación:** `docs/SPEC.md` sigue siendo la spec general y la de la búsqueda (secciones 1–14). Cada herramienta nueva tiene su propio documento: `docs/WINDOWS.md`, `docs/CLIPBOARD.md` y `docs/MENUBAR.md`.
 - **Para agregar una herramienta** (por ejemplo, el limpiador): `Sources/Tools/Cleaner/CleanerCore` + `CleanerTool`, sus targets en `Package.swift`, su documento `docs/CLEANER.md`, sus checks en `CoreChecks/CleanerChecks.swift` y una línea en `AppDelegate` para crearla y arrancarla.
 
 ### 14.3 Reorganización (fase 8)
@@ -451,7 +456,7 @@ Estilo de **Configuración del Sistema** de macOS, hecho con AppKit:
    - Si la app no corre desde `~/Applications` ni `/Applications`: el interruptor queda desactivado (gris) y la descripción dice "Disponible con la app instalada en Aplicaciones (./scripts/install.sh)."
    - Si el estado es `.requiresApproval`: la descripción dice "Falta aprobarla en Configuración del Sistema → General → Ítems de inicio." y debajo aparece un botón pequeño **"Abrir Ítems de inicio…"** que llama a `SMAppService.openSystemSettingsLoginItems()`.
 2. **"Mostrar en la barra de menús"** — `NSSwitch`, encendido por defecto. Descripción: "Si lo ocultas, abre Lurch otra vez para volver a estos Ajustes." Muestra u oculta el ícono al instante (sección 16.1).
-3. **"Permiso de Accesibilidad"** — Descripción: "Lo usan Ventanas y el pegado directo del portapapeles." A la derecha:
+3. **"Permiso de Accesibilidad"** — Descripción: "Lo usan Ventanas, el pegado directo del portapapeles y la guía con ⌘ de la barra de menús." (texto de la fase 13) A la derecha:
    - con permiso: el texto "Concedido" (13 pt `secondaryLabelColor`) con el símbolo `checkmark.circle.fill` en `systemGreen`;
    - sin permiso: un botón **"Abrir Configuración…"** que abre `x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility` con `NSWorkspace.shared.open`. No llama a `AXIsProcessTrustedWithOptions` (eso ya lo hacen las herramientas al arrancar).
 
@@ -461,6 +466,8 @@ Estilo de **Configuración del Sistema** de macOS, hecho con AppKit:
 
 **Ventanas**
 6. **"Ordenar ventanas"** — `NSSwitch`. Descripción: "⌃⌥ + flechas para mitades y cuartos, ⌃⌥↩ para maximizar y arrastrar a los bordes de la pantalla." Encendido: `windowsTool.start()` (si falta el permiso, la herramienta lo pide como siempre); apagado: `windowsTool.stop()`.
+
+**Barra de menús** (fase 13): tres filas, descritas en `docs/MENUBAR.md`, sección 9: "Ocultar íconos de la barra de menús", "Volver a ocultarlos" y "Quitar los íconos que nunca usas".
 
 **Portapapeles**
 7. **"Guardar el historial del portapapeles"** — `NSSwitch`, encendido por defecto. Descripción: "Ábrelo con ⌘⇧V. Mientras esté activo, ⌘⇧V no llega a las demás apps. No se guarda lo que las apps de contraseñas marcan como privado." Encendido: `clipboardTool.start()`; apagado: `clipboardTool.stop()`. El historial guardado se conserva.
@@ -479,6 +486,8 @@ Estilo de **Configuración del Sistema** de macOS, hecho con AppKit:
   | `windows.enabled` | `Bool` | `true` |
   | `clipboard.enabled` | `Bool` | `true` |
   | `clipboard.retentionDays` | `Int` | 30. Vale uno de 1, 7, 30 y 90; cualquier otro valor cuenta como 30 |
+  | `menuBar.enabled` | `Bool` | `false` (fase 13, `docs/MENUBAR.md`) |
+  | `menuBar.autoHideSeconds` | `Int` | 10. Vale uno de 0 (nunca), 5, 10, 30 y 60; cualquier otro valor cuenta como 10 |
 
   Una clave que no existe vale lo de la tabla, así que una instalación existente arranca igual que antes.
 - Al arrancar, `AppDelegate` lee los valores y **solo arranca lo que está encendido**: cada herramienta, el atajo F18 y el ícono de la barra. Si algo está apagado, lo registra en el log (por ejemplo "Búsqueda desactivada en Ajustes").
@@ -494,7 +503,7 @@ Hasta la fase 10 la app vivía "debajo" del sistema: nada indicaba que estaba co
 - `NSStatusItem` creado con `NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)` en `Sources/App/StatusItemController.swift`.
 - **Glifo: `Resources/MenuBarIcon.svg`** (monóculo, bigote y pajarita del ícono de la sección 11, en negro sobre transparente). Lo diseñó Claude; **los cambios de diseño se hacen editando el SVG**. Se carga con `NSImage(contentsOf:)` desde `Bundle.main` (`MenuBarIcon.svg` en `Contents/Resources/`), con tamaño de 18 × 18 pt e `isTemplate = true`, para que macOS lo pinte claro u oscuro según la barra. Si el archivo no está (por ejemplo, con `swift run`), usa el símbolo `magnifyingglass` y lo registra en el log.
 - `toolTip` y etiqueta de accesibilidad: "Lurch".
-- Un clic (izquierdo o derecho) abre este menú (`statusItem.menu`):
+- Un clic (izquierdo o derecho) abre este menú (`statusItem.menu`). **Desde la fase 13**, con "Ocultar íconos de la barra de menús" encendido, el clic izquierdo muestra u oculta los íconos y el menú se abre con clic derecho o ⌃-clic (`docs/MENUBAR.md`, sección 4.1):
 
   | Ítem | Atajo mostrado | Acción |
   |---|---|---|
@@ -509,7 +518,7 @@ Hasta la fase 10 la app vivía "debajo" del sistema: nada indicaba que estaba co
   - El estado activo/desactivado de los ítems se calcula al abrir el menú (`NSMenuDelegate.menuNeedsUpdate(_:)`) con `autoenablesItems = false`.
   - "Salir" es la salida deliberada que pidió el usuario, como en Alfred. No contradice la sección 3: ⌘Q **en los paneles y en los Ajustes** sigue sin cerrar la app.
 - Visible según `general.showMenuBarIcon` (`statusItem.isVisible`). Apagarlo en Ajustes lo oculta al instante; volver a abrir la app (sección 16.2) lleva a los Ajustes para encenderlo de nuevo.
-- `StatusItemController` no conoce las herramientas: recibe closures (`onSearch`, `onClipboard`, `onOpenSettings`, `onQuit`) y dos consultas (`isSearchEnabled`, `isClipboardEnabled`) que conecta `AppDelegate`.
+- `StatusItemController` no conoce las herramientas: recibe closures (`onSearch`, `onClipboard`, `onOpenSettings`, `onQuit`) y dos consultas (`isSearchEnabled`, `isClipboardEnabled`) que conecta `AppDelegate`. Desde la fase 13 suma `togglesHiddenIcons`, `onToggleHiddenIcons` y `buttonFrameOnScreen` (`docs/MENUBAR.md`, sección 4.1).
 
 ### 16.2 Abrir la app
 | Cómo arranca | ¿Abre los Ajustes? |

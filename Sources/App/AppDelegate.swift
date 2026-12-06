@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import ClipboardTool
+import MenuBarTool
 import os
 import SearchTool
 import SharedKit
@@ -32,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launchQuery: launchQuery
     )
     private lazy var windowsTool = WindowsTool(debugMode: debugMode)
+    private lazy var menuBarTool = MenuBarTool(debugMode: debugMode)
     private lazy var clipboardTool = ClipboardTool(
         debugMode: debugMode,
         showOnLaunch: showClipboardOnLaunch && settings.clipboardEnabled,
@@ -62,7 +64,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var settingsWindowController: SettingsWindowController = {
         let controller = SettingsWindowController(settings: settings)
         controller.onShowMenuBarIconChange = { [weak self] visible in
-            self?.statusItemController.isVisible = visible
+            guard let self else { return }
+            self.statusItemController.isVisible = visible
+            self.syncMenuBarToolState()
         }
         controller.onSearchEnabledChange = { [weak self] enabled in
             guard let self else { return }
@@ -87,6 +91,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } else {
                 self.windowsTool.stop()
             }
+        }
+        controller.onMenuBarEnabledChange = { [weak self] _ in
+            self?.syncMenuBarToolState()
+        }
+        controller.onMenuBarAutoHideChange = { [weak self] seconds in
+            self?.menuBarTool.autoHideSeconds = seconds
+        }
+        controller.conflictingMenuBarManagerName = {
+            MenuBarTool.runningConflictingManagerName()
         }
         controller.onClipboardEnabledChange = { [weak self] enabled in
             guard let self else { return }
@@ -184,6 +197,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             logger.info("Ícono de la barra de menús desactivado en Ajustes")
         }
 
+        menuBarTool.autoHideSeconds = settings.menuBarAutoHideSeconds
+        menuBarTool.toggleButtonFrame = { [weak self] in
+            self?.statusItemController.buttonFrameOnScreen
+        }
+        statusItemController.onToggleHiddenIcons = { [weak self] in
+            self?.menuBarTool.toggle()
+        }
+
         searchTool.onOpenSettings = { [weak self] in
             self?.openSettings()
         }
@@ -219,6 +240,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             logger.info("Ordenar ventanas desactivado en Ajustes")
         }
 
+        if settings.menuBarEnabled && settings.showMenuBarIcon {
+            statusItemController.togglesHiddenIcons = true
+            menuBarTool.start()
+        } else {
+            statusItemController.togglesHiddenIcons = false
+            if !settings.menuBarEnabled {
+                logger.info("Ocultar íconos desactivado en Ajustes")
+            } else {
+                logger.info("Ocultar íconos detenido: el ícono de Lurch está oculto")
+            }
+        }
+
         if settings.clipboardEnabled {
             clipboardTool.start()
         } else {
@@ -252,10 +285,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         updatesTool.stop()
+        menuBarTool.stop()
         clipboardTool.stop()
         searchTool.stop()
         windowsTool.stop()
         unregisterAppsGridHotKey()
+    }
+
+    private func syncMenuBarToolState() {
+        if settings.menuBarEnabled && settings.showMenuBarIcon {
+            statusItemController.togglesHiddenIcons = true
+            menuBarTool.start()
+        } else {
+            statusItemController.togglesHiddenIcons = false
+            menuBarTool.stop()
+            if settings.menuBarEnabled && !settings.showMenuBarIcon {
+                logger.info("Ocultar íconos detenido: el ícono de Lurch está oculto")
+            }
+        }
     }
 
     private func applyUpdateState(_ state: UpdateState) {
