@@ -158,7 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         if hasAnotherRunningInstance() {
-            logger.info("Ya existe otra instancia de Spotlight Light en ejecución; cerrando duplicado")
+            logger.info("Ya existe otra instancia de Lurch en ejecución; cerrando duplicado")
             NSApp.terminate(nil)
             return
         }
@@ -274,17 +274,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func installMainMenu() {
         let mainMenu = NSMenu()
         let appMenuItem = NSMenuItem()
-        let appMenu = NSMenu(title: "Spotlight Light")
+        let appMenu = NSMenu(title: "Lurch")
 
         let aboutItem = NSMenuItem(
-            title: "Acerca de Spotlight Light",
+            title: "Acerca de Lurch",
             action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
             keyEquivalent: ""
         )
         aboutItem.target = NSApp
 
         let hideItem = NSMenuItem(
-            title: "Ocultar Spotlight Light",
+            title: "Ocultar Lurch",
             action: #selector(NSApplication.hide(_:)),
             keyEquivalent: "h"
         )
@@ -292,7 +292,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hideItem.target = NSApp
 
         let quitItem = NSMenuItem(
-            title: "Salir de Spotlight Light",
+            title: "Salir de Lurch",
             action: #selector(NSApplication.terminate(_:)),
             keyEquivalent: ""
         )

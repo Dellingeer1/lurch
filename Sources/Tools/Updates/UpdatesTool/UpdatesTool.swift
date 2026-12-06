@@ -24,7 +24,7 @@ public enum UpdateState: Equatable, Sendable {
 @MainActor
 public final class UpdatesTool {
     public static let defaultFeedURL = URL(
-        string: "https://api.github.com/repos/Dellingeer1/spotlight-light/releases/latest"
+        string: "https://api.github.com/repos/Dellingeer1/lurch/releases/latest"
     )!
 
     private enum Keys {
@@ -345,7 +345,7 @@ public final class UpdatesTool {
             tempDirectory = nil
 
             defaults.set(targetVersion, forKey: Keys.justInstalledVersion)
-            logger.info("Reiniciando Spotlight Light tras instalar versión \(targetVersion, privacy: .public)")
+            logger.info("Reiniciando Lurch tras instalar versión \(targetVersion, privacy: .public)")
 
             do {
                 try Self.launchRelaunchHelper(
@@ -390,7 +390,7 @@ public final class UpdatesTool {
             request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
             request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
             let versionLabel = currentVersion.isEmpty ? "0.0.0" : currentVersion
-            request.setValue("SpotlightLight/\(versionLabel)", forHTTPHeaderField: "User-Agent")
+            request.setValue("Lurch/\(versionLabel)", forHTTPHeaderField: "User-Agent")
 
             let (responseData, response) = try await URLSession.shared.data(for: request)
             guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
@@ -419,7 +419,7 @@ public final class UpdatesTool {
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.timeoutInterval = 120
         let versionLabel = currentVersion.isEmpty ? "0.0.0" : currentVersion
-        request.setValue("SpotlightLight/\(versionLabel)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Lurch/\(versionLabel)", forHTTPHeaderField: "User-Agent")
 
         let (tempFileURL, response) = try await URLSession.shared.download(for: request)
         guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
@@ -533,7 +533,7 @@ public final class UpdatesTool {
             } catch {
                 if isPermissionError(error) {
                     throw InstallError.message(
-                        "macOS no dejó reemplazar la app. Permite a Spotlight Light en Configuración del Sistema → Privacidad y seguridad → Gestión de apps y vuelve a intentarlo.",
+                        "macOS no dejó reemplazar la app. Permite a Lurch en Configuración del Sistema → Privacidad y seguridad → Gestión de apps y vuelve a intentarlo.",
                         needsAppManagementPermission: true
                     )
                 }

@@ -1,4 +1,4 @@
-# spotlight-light — reglas para agentes
+# Lurch — reglas para agentes
 
 Lanzador personal para macOS (reemplazo del buscador de Alfred). La especificación completa está en `docs/SPEC.md`: léela antes de tocar nada y síguela; si algo de la spec no se puede cumplir, dilo en tu respuesta en vez de improvisar otra cosa.
 
@@ -10,15 +10,15 @@ Lanzador personal para macOS (reemplazo del buscador de Alfred). La especificaci
 ## Comandos
 - Compilar: `swift build` (debe quedar con **0 warnings**).
 - Pruebas: `swift run CoreChecks` (sale con código ≠ 0 si algo falla).
-- App: `./scripts/build.sh` arma `build/Spotlight Light.app`; `./scripts/build.sh --run` además cierra la instancia anterior y la abre.
+- App: `./scripts/build.sh` arma `build/Lurch.app`; `./scripts/build.sh --run` además cierra la instancia anterior y la abre.
 - Instalar para uso diario: `./scripts/install.sh` (en `~/Applications`, con firma estable y apertura al iniciar sesión). Desinstalar: `./scripts/uninstall.sh [--purge]`.
 - Publicar una versión: `./scripts/release.sh` (solo el dueño del repositorio; ver `docs/SPEC.md`, sección 17.8).
-- Mostrar el panel sin atajo (útil para probar): `open "build/Spotlight Light.app" --args --show`.
-- Logs: `/usr/bin/log stream --info --predicate 'subsystem == "local.spotlight-light"'`. Usa la ruta completa: en zsh, `log` es un comando interno y no hace nada. Los mensajes `info` no se guardan en disco, así que `log show` no los encuentra; usa `log stream` mientras lanzas la app.
+- Mostrar el panel sin atajo (útil para probar): `open "build/Lurch.app" --args --show`.
+- Logs: `/usr/bin/log stream --info --predicate 'subsystem == "io.github.dellingeer1.lurch"'`. Usa la ruta completa: en zsh, `log` es un comando interno y no hace nada. Los mensajes `info` no se guardan en disco, así que `log show` no los encuentra; usa `log stream` mientras lanzas la app.
 
 ## Convenciones
 - Identificadores en inglés; comentarios y documentación en español.
-- La lógica pura vive en el target `*Core` de cada herramienta (`SearchCore`, `WindowsCore`), sin AppKit ni `SharedKit`, para poder probarla en `CoreChecks`. La interfaz e integración con la plataforma van en `*Tool` (`SearchTool`, `WindowsTool`), lo compartido en `SharedKit` (`Sources/Shared/`) y la coordinación de ciclo de vida en `SpotlightLight` (`Sources/App/`).
+- La lógica pura vive en el target `*Core` de cada herramienta (`SearchCore`, `WindowsCore`), sin AppKit ni `SharedKit`, para poder probarla en `CoreChecks`. La interfaz e integración con la plataforma van en `*Tool` (`SearchTool`, `WindowsTool`), lo compartido en `SharedKit` (`Sources/Shared/`) y la coordinación de ciclo de vida en `Lurch` (`Sources/App/`).
 - Una herramienta nunca importa otra herramienta (`App` → `*Tool` → `*Core` y `SharedKit`; `CoreChecks` → `*Core`).
 - Cada herramienta tiene su propia especificación en `docs/` (por ejemplo `docs/WINDOWS.md`; `docs/SPEC.md` cubre la arquitectura general y la búsqueda).
 - Código simple y directo; nada de capas o abstracciones que la spec no pida.

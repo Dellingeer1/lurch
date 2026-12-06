@@ -10,7 +10,7 @@ public enum UpdateCheck {
     public static let autoCheckInterval: TimeInterval = 20 * 60 * 60
 
     public static func assetName(for version: AppVersion) -> String {
-        "Spotlight-Light-\(version).zip"
+        "Lurch-\(version).zip"
     }
 
     public static func evaluate(currentVersion: String, release: ReleaseInfo) -> UpdateCheckResult {

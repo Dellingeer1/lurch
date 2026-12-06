@@ -240,7 +240,7 @@ public final class SearchTool: NSObject, NSWindowDelegate {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = "No se pudo registrar ⌘Space"
-        alert.informativeText = "⌘Space está ocupado por otra app, probablemente Alfred. Quítaselo en Alfred → Preferencias → General → Alfred Hotkey y vuelve a abrir Spotlight Light"
+        alert.informativeText = "⌘Space está ocupado por otra app, probablemente Alfred. Quítaselo en Alfred → Preferencias → General → Alfred Hotkey y vuelve a abrir Lurch"
         alert.addButton(withTitle: "Aceptar")
         alert.runModal()
     }

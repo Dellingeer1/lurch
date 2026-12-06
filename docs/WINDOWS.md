@@ -33,7 +33,7 @@ Ejemplo del usuario, con un monitor externo a la derecha del Mac: ⌃⌥→ deja
 
 - Los atajos actúan sobre la **ventana enfocada de la app activa** (`NSWorkspace.shared.frontmostApplication` → `AXUIElementCreateApplication(pid)` → `kAXFocusedWindowAttribute`).
 - No hacen nada si:
-  - la app activa es Spotlight Light;
+  - la app activa es Lurch;
   - no hay ventana enfocada;
   - la ventana está en pantalla completa nativa (`AXFullScreen` = true);
   - su rol no es `AXWindow`;
@@ -79,7 +79,7 @@ Mientras el usuario arrastra una ventana por su barra de título:
   1. En `.leftMouseDown` solo se guarda la posición: ninguna consulta, para no gastar nada en cada clic del sistema.
   2. **Primer `.leftMouseDragged`:**
      - Se piden las ventanas en pantalla (`[.optionOnScreenOnly, .excludeDesktopElements]`, que vienen de la de más adelante a la de más atrás).
-     - Se toma la primera que cumpla todo esto: `kCGWindowLayer == 0`, `kCGWindowAlpha > 0`, dueño distinto de Spotlight Light, y `kCGWindowBounds` contiene el punto donde empezó el clic. Ese punto se pasa a coordenadas de arriba a la izquierda, las mismas de Accesibilidad.
+     - Se toma la primera que cumpla todo esto: `kCGWindowLayer == 0`, `kCGWindowAlpha > 0`, dueño distinto de Lurch, y `kCGWindowBounds` contiene el punto donde empezó el clic. Ese punto se pasa a coordenadas de arriba a la izquierda, las mismas de Accesibilidad.
      - Se guardan su número (`kCGWindowNumber`), su pid y sus límites iniciales. Si no hay ninguna, se ignora el resto del arrastre.
   3. **Arrastres siguientes**, como mucho una vez cada 50 ms: se leen solo los límites de esa ventana (`CGWindowListCopyWindowInfo(.optionIncludingWindow, número)`) hasta confirmar uno de dos casos.
      - **Es un movimiento:** la posición cambió más de 2 pt y el tamaño no cambió (≤ 0,5 pt). Se pasa al paso 4.
@@ -90,7 +90,7 @@ Mientras el usuario arrastra una ventana por su barra de título:
   4. **Una sola resolución de Accesibilidad:**
      - Primero se prueba `AXUIElementCopyElementAtPosition` en el cursor actual, subiendo hasta el `AXWindow` como en la sección 2. Sirve si es del mismo pid y su tamaño coincide (≤ 2 pt) con el del servidor.
      - Si no, entre las `kAXWindowsAttribute` de esa app se elige la de igual tamaño (≤ 2 pt) y posición más cercana a la del servidor.
-     - Después se validan los requisitos de la sección 2: no es Spotlight Light, el rol es `AXWindow`, el subrol no es `AXSystemDialog` ni `AXFloatingWindow`, y no está en pantalla completa.
+     - Después se validan los requisitos de la sección 2: no es Lurch, el rol es `AXWindow`, el subrol no es `AXSystemDialog` ni `AXFloatingWindow`, y no está en pantalla completa.
      - Si no hay ventana o no cumple, se ignora el resto del arrastre. Si cumple, desde ahí solo se compara el cursor con las zonas, sin más consultas hasta soltar.
   5. Un `.leftMouseDown` nuevo reinicia todo.
 - **Diagnóstico con `--debug`** (categoría `windows`):
@@ -162,7 +162,7 @@ Todo lo que se puede calcular sin tocar ventanas vive en `WindowsCore`, sin AppK
 
 - **Orden de las llamadas:** primero el tamaño, después la posición y al final el tamaño otra vez (lo que hace Rectangle). Si se cambia la posición primero, al pasar a una pantalla más chica macOS recorta la ventana con el tamaño viejo y la deja mal puesta.
 - **Animaciones lentas de la app:** si la app tiene `AXEnhancedUserInterface` = true (algunas lo activan para VoiceOver, y con eso cada cambio se anima y se vuelve lento), se pone en false mientras se aplica el marco y después se devuelve a true.
-- **Timeout:** `AXUIElementSetMessagingTimeout` de 0,5 s en cada elemento de app, para que una app colgada no congele Spotlight Light.
+- **Timeout:** `AXUIElementSetMessagingTimeout` de 0,5 s en cada elemento de app, para que una app colgada no congele a Lurch.
 - **Después de aplicar,** se lee el marco real (las apps pueden tener tamaño mínimo, máximo o redondeado) y se guarda en `lastPlacement`.
 - **Ventanas que no se achican** (por ejemplo, WhatsApp tiene un mínimo de 800×600):
   - **Problema:** si el marco real queda fuera de la zona útil de la pantalla destino (WhatsApp en el cuarto inferior derecho quedaba en `(735, -138, 800×600)`, cortada abajo y a la derecha), se mueve **sin cambiar su tamaño** para que quede dentro, con una sola llamada más a `kAXPositionAttribute`. Después se vuelve a leer el marco real.

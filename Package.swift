@@ -3,14 +3,14 @@
 import PackageDescription
 
 let package = Package(
-    name: "spotlight-light",
+    name: "lurch",
     platforms: [
         .macOS(.v14),
     ],
     products: [
         .executable(
-            name: "SpotlightLight",
-            targets: ["SpotlightLight"]
+            name: "Lurch",
+            targets: ["Lurch"]
         ),
     ],
     targets: [
@@ -55,7 +55,7 @@ let package = Package(
             path: "Sources/Tools/Updates/UpdatesTool"
         ),
         .executableTarget(
-            name: "SpotlightLight",
+            name: "Lurch",
             dependencies: ["SearchTool", "WindowsTool", "ClipboardTool", "UpdatesTool", "SharedKit"],
             path: "Sources/App"
         ),

@@ -64,7 +64,7 @@ struct AccessibilityWindow {
         }
 
         if isOwnApplication(pid: frontApp.processIdentifier, bundleIdentifier: frontApp.bundleIdentifier) {
-            logger.info("La app activa es Spotlight Light; omitiendo acción de ventana")
+            logger.info("La app activa es Lurch; omitiendo acción de ventana")
             return nil
         }
 
@@ -95,7 +95,7 @@ struct AccessibilityWindow {
     /// Resuelve una sola vez el `AXUIElement` correspondiente a una ventana cuyo movimiento ya confirmó el servidor (sección 3, paso 4).
     /// 1) Prueba `AXUIElementCopyElementAtPosition` en el cursor actual (mismo pid y tamaño ≤ 2 pt del servidor).
     /// 2) Si no coincide, busca en `kAXWindowsAttribute` de la app la de igual tamaño (≤ 2 pt) y posición más cercana.
-    /// 3) Valida rol, subrol, pantalla completa y que no sea Spotlight Light.
+    /// 3) Valida rol, subrol, pantalla completa y que no sea Lurch.
     static func resolveForDrag(
         pid: pid_t,
         serverBounds: CGRect,
@@ -105,7 +105,7 @@ struct AccessibilityWindow {
     ) -> AXDragResolution {
         let runningApp = NSRunningApplication(processIdentifier: pid)
         if isOwnApplication(pid: pid, bundleIdentifier: runningApp?.bundleIdentifier) {
-            return .invalid(reason: "pertenece a Spotlight Light")
+            return .invalid(reason: "pertenece a Lurch")
         }
 
         let resolvedAppName = runningApp?.localizedName ?? appName

@@ -557,7 +557,7 @@ func runClipboardChecks() {
 
     do {
         let fm = FileManager.default
-        let tempRoot = fm.temporaryDirectory.appendingPathComponent("spotlight-light-clipchecks-\(UUID().uuidString)", isDirectory: true)
+        let tempRoot = fm.temporaryDirectory.appendingPathComponent("lurch-clipchecks-\(UUID().uuidString)", isDirectory: true)
         defer { try? fm.removeItem(at: tempRoot) }
 
         // 7a. Guardar y cargar da lo mismo + permisos 0700 y 0600 + formato {"version":1,"entries":[...]}

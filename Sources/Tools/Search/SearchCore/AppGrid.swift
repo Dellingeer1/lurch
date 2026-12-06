@@ -4,7 +4,7 @@ import Foundation
 public struct AppGridContent: Sendable, Equatable {
     /// Hasta 6 apps frecuentes ordenadas por puntaje de uso descendente.
     public let frequent: [SearchCandidate]
-    /// Todas las apps del catálogo (excluyendo Spotlight Light) en orden alfabético visible.
+    /// Todas las apps del catálogo (excluyendo Lurch) en orden alfabético visible.
     public let all: [SearchCandidate]
 
     public static let empty = AppGridContent(frequent: [], all: [])

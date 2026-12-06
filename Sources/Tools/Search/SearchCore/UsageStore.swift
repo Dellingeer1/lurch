@@ -106,7 +106,7 @@ public final class UsageStore: @unchecked Sendable {
     }
 
     private let lock = NSLock()
-    private let writeQueue = DispatchQueue(label: "local.spotlight-light.usagestore", qos: .utility)
+    private let writeQueue = DispatchQueue(label: "io.github.dellingeer1.lurch.usagestore", qos: .utility)
     private let fileURL: URL
     private let alfredDatabaseURL: URL
 
@@ -115,7 +115,7 @@ public final class UsageStore: @unchecked Sendable {
 
     public static func defaultStorageURL(homeDirectory: String = NSHomeDirectory()) -> URL {
         URL(fileURLWithPath: homeDirectory, isDirectory: true)
-            .appendingPathComponent("Library/Application Support/spotlight-light/usage.json")
+            .appendingPathComponent("Library/Application Support/Lurch/usage.json")
     }
 
     public static func defaultAlfredDatabaseURL(homeDirectory: String = NSHomeDirectory()) -> URL {

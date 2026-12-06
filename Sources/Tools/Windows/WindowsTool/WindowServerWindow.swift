@@ -13,7 +13,7 @@ struct WindowServerWindow {
     let appName: String
 
     /// Devuelve la primera ventana visible en pantalla (de adelante hacia atrás) con `layer == 0`, `alpha > 0`,
-    /// dueño distinto de Spotlight Light y límites que contengan `appKitPoint`.
+    /// dueño distinto de Lurch y límites que contengan `appKitPoint`.
     static func topWindow(
         atAppKitPoint appKitPoint: CGPoint,
         primaryScreenHeight: CGFloat

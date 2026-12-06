@@ -74,8 +74,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = item.button {
             button.image = loadMenuBarImage()
-            button.toolTip = "Spotlight Light"
-            button.setAccessibilityLabel("Spotlight Light")
+            button.toolTip = "Lurch"
+            button.setAccessibilityLabel("Lurch")
         }
         item.menu = menu
         statusItem = item
@@ -101,7 +101,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         settingsItem.keyEquivalentModifierMask = [.command]
         settingsItem.target = self
 
-        let quitItem = NSMenuItem(title: "Salir de Spotlight Light", action: #selector(handleQuit), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "Salir de Lurch", action: #selector(handleQuit), keyEquivalent: "q")
         quitItem.keyEquivalentModifierMask = [.command]
         quitItem.target = self
 
@@ -136,11 +136,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
            let image = NSImage(contentsOf: url) {
             image.size = NSSize(width: 18, height: 18)
             image.isTemplate = true
-            image.accessibilityDescription = "Spotlight Light"
+            image.accessibilityDescription = "Lurch"
             return image
         }
         logger.info("No se encontró MenuBarIcon.svg en el bundle; usando símbolo magnifyingglass")
-        let fallback = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "Spotlight Light")
+        let fallback = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "Lurch")
         fallback?.isTemplate = true
         return fallback
     }

@@ -41,7 +41,7 @@ public struct ClipStore: Sendable {
 
     public static func defaultDirectoryURL(homeDirectory: String = NSHomeDirectory()) -> URL {
         URL(fileURLWithPath: homeDirectory, isDirectory: true)
-            .appendingPathComponent("Library/Application Support/spotlight-light/clipboard", isDirectory: true)
+            .appendingPathComponent("Library/Application Support/Lurch/clipboard", isDirectory: true)
     }
 
     public init(directoryURL: URL = defaultDirectoryURL()) {

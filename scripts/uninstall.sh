@@ -15,11 +15,11 @@ for arg in "$@"; do
 done
 
 INSTALL_DIR="${INSTALL_DIR:-$HOME/Applications}"
-APP_NAME="Spotlight Light.app"
+APP_NAME="Lurch.app"
 TARGET_APP="$INSTALL_DIR/$APP_NAME"
-TARGET_BIN="$TARGET_APP/Contents/MacOS/SpotlightLight"
-SUPPORT_DIR="$HOME/Library/Application Support/spotlight-light"
-KEYMAP_PLIST="$HOME/Library/LaunchAgents/local.spotlight-light.keymap.plist"
+TARGET_BIN="$TARGET_APP/Contents/MacOS/Lurch"
+SUPPORT_DIR="$HOME/Library/Application Support/Lurch"
+KEYMAP_PLIST="$HOME/Library/LaunchAgents/io.github.dellingeer1.lurch.keymap.plist"
 
 resolve_dir() {
     local dir="$1"
@@ -74,9 +74,9 @@ uninstall_keymap_agent() {
 }
 
 # 1. Cerrar cualquier instancia en ejecución.
-if pkill -f "Spotlight Light.app/Contents/MacOS/SpotlightLight" 2>/dev/null; then
+if pkill -f "Lurch.app/Contents/MacOS/Lurch" 2>/dev/null; then
     for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
-        if ! pgrep -f "Spotlight Light.app/Contents/MacOS/SpotlightLight" >/dev/null 2>&1; then
+        if ! pgrep -f "Lurch.app/Contents/MacOS/Lurch" >/dev/null 2>&1; then
             break
         fi
         sleep 0.1
@@ -112,10 +112,10 @@ if [ "$PURGE" = true ]; then
     else
         echo "No existían datos en: $SUPPORT_DIR"
     fi
-    if defaults delete local.spotlight-light 2>/dev/null; then
-        echo "Ajustes eliminados: local.spotlight-light"
+    if defaults delete io.github.dellingeer1.lurch 2>/dev/null; then
+        echo "Ajustes eliminados: io.github.dellingeer1.lurch"
     else
-        echo "No existían ajustes para: local.spotlight-light"
+        echo "No existían ajustes para: io.github.dellingeer1.lurch"
     fi
 else
     echo "Datos conservados en: $SUPPORT_DIR (usa --purge para borrarlos)"

@@ -274,7 +274,7 @@ func runSearchChecks() {
     // Migración v1 → v2 con usage.json y base SQLite de prueba en directorio temporal
     do {
         let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("spotlight-light-migration-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("lurch-migration-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
@@ -358,7 +358,7 @@ func runSearchChecks() {
 
     do {
         let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("spotlight-light-checks-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("lurch-checks-\(UUID().uuidString)", isDirectory: true)
         let tempUsageFile = tempDir.appendingPathComponent("usage.json")
         let missingAlfredDB = tempDir.appendingPathComponent("nonexistent.alfdb")
         defer { try? FileManager.default.removeItem(at: tempDir) }
@@ -479,9 +479,9 @@ func runSearchChecks() {
         )
 
         // 4. Máximo 6 frecuentes, exclusión de propia app, puntaje 0 excluido y desempate por nombre
-        let selfAppPath = "/Users/test/Applications/Spotlight Light.app"
+        let selfAppPath = "/Users/test/Applications/Lurch.app"
         let selfApp = makeApp(
-            "Spotlight Light",
+            "Lurch",
             path: selfAppPath,
             lastUsed: fixedNow,
             useCount: 99_999

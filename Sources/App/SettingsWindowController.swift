@@ -4,7 +4,7 @@ import ServiceManagement
 import SharedKit
 import UpdatesTool
 
-/// Ventana normal de Ajustes de Spotlight Light (sección 15 de docs/SPEC.md).
+/// Ventana normal de Ajustes de Lurch (sección 15 de docs/SPEC.md).
 /// Se crea una sola vez, se centra en la pantalla del mouse, aplica cambios al instante
 /// y se cierra con Esc, ⌘W o ⌘Q devolviendo el foco a la app anterior.
 @MainActor
@@ -374,7 +374,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = "Ajustes de Spotlight Light"
+        window.title = "Ajustes de Lurch"
         window.isReleasedWhenClosed = false
         window.delegate = self
 
@@ -404,7 +404,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
         let loginRow = SettingsLayout.makeRow(
             title: "Abrir al iniciar sesión",
-            description: "Spotlight Light arranca sola al encender el Mac, sin abrir ninguna ventana.",
+            description: "Lurch arranca solo al encender el Mac, sin abrir ninguna ventana.",
             control: launchAtLoginSwitch,
             extraLeftView: openLoginItemsButton
         )
@@ -412,7 +412,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
         let menuBarRow = SettingsLayout.makeRow(
             title: "Mostrar en la barra de menús",
-            description: "Si lo ocultas, abre Spotlight Light otra vez para volver a estos Ajustes.",
+            description: "Si lo ocultas, abre Lurch otra vez para volver a estos Ajustes.",
             control: showMenuBarIconSwitch
         )
 
@@ -580,11 +580,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             openLoginItemsButton.isHidden = false
         case .enabled:
             launchAtLoginSwitch.state = .on
-            launchAtLoginDescriptionLabel?.stringValue = "Spotlight Light arranca sola al encender el Mac, sin abrir ninguna ventana."
+            launchAtLoginDescriptionLabel?.stringValue = "Lurch arranca solo al encender el Mac, sin abrir ninguna ventana."
             openLoginItemsButton.isHidden = true
         default:
             launchAtLoginSwitch.state = .off
-            launchAtLoginDescriptionLabel?.stringValue = "Spotlight Light arranca sola al encender el Mac, sin abrir ninguna ventana."
+            launchAtLoginDescriptionLabel?.stringValue = "Lurch arranca solo al encender el Mac, sin abrir ninguna ventana."
             openLoginItemsButton.isHidden = true
         }
     }
@@ -694,9 +694,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private static func versionFooterText() -> String {
         if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
            !version.isEmpty {
-            return "Spotlight Light \(version)"
+            return "Lurch \(version)"
         }
-        return "Spotlight Light"
+        return "Lurch"
     }
 }
 

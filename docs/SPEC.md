@@ -1,4 +1,4 @@
-# spotlight-light — especificación
+# Lurch — especificación
 
 Lanzador personal que reemplaza el buscador de Alfred: **⌘Space** abre un panel flotante, escribes, aparecen apps y archivos, **↩** abre. Nada más. Prioridades, en orden: que encuentre todo, que sea instantáneo, que consuma poco, que el código sea simple.
 
@@ -12,9 +12,9 @@ Lanzador personal que reemplaza el buscador de Alfred: **⌘Space** abre un pane
 | Archivos | Índice de Spotlight vía la API C `MDQuery` (CoreServices). Sin indexador propio |
 | Apps | Catálogo en memoria escaneando las carpetas de apps (no Spotlight) |
 | Atajo | ⌘Space con Carbon `RegisterEventHotKey` (no pide permisos de Accesibilidad), registrado **sin** `kEventHotKeyExclusive`. En esta Mac el sistema tiene ⌘Space reservado aunque no haga nada: con el registro exclusivo da `-9878` y con el normal da `0`. Lo comprobamos con Alfred cerrado. |
-| App | `Spotlight Light.app`, bundle id `local.spotlight-light`, `LSUIElement = true` (sin Dock ni menú de app, salvo mientras los Ajustes están abiertos: sección 15.2). Desde la fase 11 tiene un ícono en la barra de menús (sección 16) |
+| App | `Lurch.app`, bundle id `io.github.dellingeer1.lurch`, `LSUIElement = true` (sin Dock ni menú de app, salvo mientras los Ajustes están abiertos: sección 15.2). Desde la fase 11 tiene un ícono en la barra de menús (sección 16) |
 | Destino | macOS 14+, arm64 |
-| Distribución | Código abierto (MIT) en `github.com/Dellingeer1/spotlight-light`. Cada versión es una release de GitHub con `Spotlight-Light-<versión>.zip`, firmado con el certificado estable (10.2). La app se actualiza sola desde ahí (sección 17) |
+| Distribución | Código abierto (MIT) en `github.com/Dellingeer1/lurch`. Cada versión es una release de GitHub con `Lurch-<versión>.zip`, firmado con el certificado estable (10.2). La app se actualiza sola desde ahí (sección 17) |
 
 ## 2. Estructura
 
@@ -47,7 +47,7 @@ Los nombres de archivo son orientativos; lo importante es la separación Core / 
 
 - `NSApplication` con `activationPolicy = .accessory`.
 - **Una sola instancia:** si ya hay otra corriendo con el mismo bundle id, la nueva termina de inmediato.
-- `applicationShouldHandleReopen` (abrir la app desde Finder, desde nuestro buscador o con `open "Spotlight Light.app"` cuando ya está abierta) → abre los **Ajustes** (sección 15). Hasta la fase 9 mostraba el panel de búsqueda. Es lo que hacen las apps de barra sin ícono, como Rectangle: abrirla otra vez es la forma de llegar a sus ajustes.
+- `applicationShouldHandleReopen` (abrir la app desde Finder, desde nuestro buscador o con `open "Lurch.app"` cuando ya está abierta) → abre los **Ajustes** (sección 15). Hasta la fase 9 mostraba el panel de búsqueda. Es lo que hacen las apps de barra sin ícono, como Rectangle: abrirla otra vez es la forma de llegar a sus ajustes.
 - **Abrirla cuando no está corriendo** (desde la fase 11) también abre los Ajustes, salvo que arranque al iniciar sesión o con `--show` o `--show-clipboard` (sección 16.2). Así el usuario nunca necesita comandos: abre la app, ve sus Ajustes, cierra la ventana y la app sigue corriendo.
 - **Argumentos de lanzamiento:**
   - `--show`: muestra el panel al arrancar. En este modo, si el atajo no se puede registrar, solo se registra en el log (sin alerta), para poder probar la interfaz aunque Alfred tenga ⌘Space.
@@ -57,9 +57,9 @@ Los nombres de archivo son orientativos; lo importante es la separación Core / 
   - `--settings`: abre los Ajustes al arrancar (sección 15).
   - `--show-clipboard` y `--clipboard-dir <ruta>`: del historial del portapapeles (`docs/CLIPBOARD.md`, sección 10.1).
   - `--update-feed <url>` y `--install-update`: del actualizador, solo para pruebas (sección 17.7).
-- **Fallo al registrar ⌘Space** (sin `--show`): log de error + `NSAlert` en español ("⌘Space está ocupado por otra app, probablemente Alfred. Quítaselo en Alfred → Preferencias → General → Alfred Hotkey y vuelve a abrir Spotlight Light") y luego termina.
-- Logs con `os.Logger`, subsystem `local.spotlight-light`.
-- **⌘Q** con el panel abierto **solo oculta el panel**, igual que Esc (cambio de la fase 8). Antes cerraba la app entera, y el usuario se quedó sin ⌘Space ni fn+F4 por un ⌘Q accidental; ahora la app aloja varias herramientas (búsqueda y ventanas) y cerrarla por error deja todo sin funcionar. Para cerrarla de verdad: **"Salir de Spotlight Light"** en el menú del ícono de la barra de menús (sección 16.1), `osascript -e 'quit app id "local.spotlight-light"'` (el evento de salir de Apple llega a `NSApplication` aunque la app no tenga menú) o `./scripts/uninstall.sh`.
+- **Fallo al registrar ⌘Space** (sin `--show`): log de error + `NSAlert` en español ("⌘Space está ocupado por otra app, probablemente Alfred. Quítaselo en Alfred → Preferencias → General → Alfred Hotkey y vuelve a abrir Lurch") y luego termina.
+- Logs con `os.Logger`, subsystem `io.github.dellingeer1.lurch`.
+- **⌘Q** con el panel abierto **solo oculta el panel**, igual que Esc (cambio de la fase 8). Antes cerraba la app entera, y el usuario se quedó sin ⌘Space ni fn+F4 por un ⌘Q accidental; ahora la app aloja varias herramientas (búsqueda y ventanas) y cerrarla por error deja todo sin funcionar. Para cerrarla de verdad: **"Salir de Lurch"** en el menú del ícono de la barra de menús (sección 16.1), `osascript -e 'quit app id "io.github.dellingeer1.lurch"'` (el evento de salir de Apple llega a `NSApplication` aunque la app no tenga menú) o `./scripts/uninstall.sh`.
 - **Fallo al registrar el atajo de una herramienta:** nunca cierra la app. Si ⌘Space no se puede registrar, se muestra la alerta y la app sigue corriendo con las demás herramientas.
 
 ## 4. Panel
@@ -186,7 +186,7 @@ La base es el promedio de los puntos de los tokens. A eso se suman:
 El aprendizaje entra al `Ranker` como una instantánea inmutable y `Sendable` (`UsageSnapshot`), así el `Ranker` sigue siendo una función pura.
 
 ### 6.1 `UsageStore`: aprendizaje e importación de Alfred
-- Cada vez que se **abre, se muestra en Finder o se copia** un resultado, se registra `(consulta normalizada escrita, ruta, fecha)`. Se guarda en `~/Library/Application Support/spotlight-light/usage.json`: por consulta → ruta → `{veces, última}`, y por ruta → `{veces, última}`. La escritura es atómica y en segundo plano.
+- Cada vez que se **abre, se muestra en Finder o se copia** un resultado, se registra `(consulta normalizada escrita, ruta, fecha)`. Se guarda en `~/Library/Application Support/Lurch/usage.json`: por consulta → ruta → `{veces, última}`, y por ruta → `{veces, última}`. La escritura es atómica y en segundo plano.
 - **Importación de Alfred (una sola vez, al primer arranque):** se lee `~/Library/Application Support/Alfred/Databases/knowledge.alfdb` en **solo lectura** (`SQLite3` del sistema, URI `file:...?mode=ro&immutable=1`).
   - Tabla `knowledge(item, keyword, ts, hidden)`: 159 filas en esta Mac. Cada fila es una elección.
   - Tabla `latching(item, keyword, strong, ts)`: 58 filas.
@@ -274,9 +274,9 @@ Con la firma ad-hoc (`codesign --sign -`) cada compilación cambia la firma, y m
 
 ### 10.3 `scripts/install.sh`
 1. `swift build -c release` y arma el bundle, igual que `build.sh`; reutilizar su lógica sin duplicarla, por ejemplo con una función o un argumento.
-2. Cierra cualquier instancia (`pkill -f "Spotlight Light.app/Contents/MacOS/SpotlightLight"`, de cualquier ruta).
-3. Reemplaza `~/Applications/Spotlight Light.app` y lo firma (10.2).
-4. Lo abre con `open "$HOME/Applications/Spotlight Light.app"`.
+2. Cierra cualquier instancia (`pkill -f "Lurch.app/Contents/MacOS/Lurch"`, de cualquier ruta).
+3. Reemplaza `~/Applications/Lurch.app` y lo firma (10.2).
+4. Lo abre con `open "$HOME/Applications/Lurch.app"`.
 5. Imprime qué firma usó y si quedó registrado para abrir al iniciar sesión.
 
 ### 10.4 Abrir al iniciar sesión
@@ -286,7 +286,7 @@ Con la firma ad-hoc (`codesign --sign -`) cada compilación cambia la firma, y m
 - Argumento `--unregister-login-item`: llama a `unregister()`, registra el resultado y termina sin mostrar nada.
 
 ### 10.5 `scripts/uninstall.sh`
-Cierra la app, ejecuta la instalada con `--unregister-login-item` y borra `~/Applications/Spotlight Light.app`. **Conserva** `~/Library/Application Support/spotlight-light/` (incluido el historial del portapapeles) y los Ajustes salvo que se pase `--purge`, que borra esa carpeta y también los Ajustes (`defaults delete local.spotlight-light`).
+Cierra la app, ejecuta la instalada con `--unregister-login-item` y borra `~/Applications/Lurch.app`. **Conserva** `~/Library/Application Support/Lurch/` (incluido el historial del portapapeles) y los Ajustes salvo que se pase `--purge`, que borra esa carpeta y también los Ajustes (`defaults delete io.github.dellingeer1.lurch`).
 
 ## 11. Ícono: el mayordomo
 
@@ -300,7 +300,7 @@ Cierra la app, ejecuta la instalada con `--unregister-login-item` y borra `~/App
 
 El usuario tiene activado "Usar F1, F2… como teclas de función estándar" (`com.apple.keyboard.fnState = 1`). Por eso **fn+F4** activa la tecla especial de la lupa (uso HID de consumidor `0xC00000221`, "AC Search"), que abre el Spotlight de macOS. Quiere que **fn+F4 abra la cuadrícula de apps**: en macOS 26 es `/System/Applications/Apps.app`, porque Launchpad ya no existe.
 - **Reasignación con `hidutil`:** la tecla de la lupa (`0xC00000221`) pasa a **F18** (`0x70000006D`), una tecla que no existe en el teclado y no choca con nada. F4 sin fn sigue siendo F4. Hoy no hay ninguna reasignación (`UserKeyMapping` = null) ni Karabiner.
-  - Persistencia: LaunchAgent `~/Library/LaunchAgents/local.spotlight-light.keymap.plist` con `RunAtLoad`, que ejecuta `/usr/bin/hidutil property --set '{"UserKeyMapping":[{"HIDKeyboardModifierMappingSrc":0xC00000221,"HIDKeyboardModifierMappingDst":0x70000006D}]}'`.
+  - Persistencia: LaunchAgent `~/Library/LaunchAgents/io.github.dellingeer1.lurch.keymap.plist` con `RunAtLoad`, que ejecuta `/usr/bin/hidutil property --set '{"UserKeyMapping":[{"HIDKeyboardModifierMappingSrc":0xC00000221,"HIDKeyboardModifierMappingDst":0x70000006D}]}'`.
   - `install.sh` lo instala y lo aplica en el momento, **solo** si instala en `~/Applications` o `/Applications` (igual que el login item). Con `INSTALL_DIR` de prueba no toca nada.
   - `uninstall.sh` borra el LaunchAgent y, si la reasignación vigente es exactamente la nuestra, la limpia (`UserKeyMapping` = `[]`).
 - **En la app:** un segundo atajo de Carbon, **F18 sin modificadores**, que abre `Apps.app` con `openApplication` y `addsToRecentItems = false`. Si `Apps.app` no existe, se registra en el log y no se hace nada. `HotKey` se generaliza (tecla, modificadores e id por instancia) sin duplicar código. Si no se puede registrar F18, solo se registra en el log; no hay alerta.
@@ -313,7 +313,7 @@ Con el campo vacío, el panel muestra las apps en cuadrícula, como la vista App
 ### 13.1 Contenido
 - **Fila 1, "frecuentes":** las 6 apps que más se usan, en orden de uso (la más usada a la izquierda). Debajo va una línea separadora como la de la lista (`#DCDCDE`, 1 pt, con 20 pt de margen a cada lado).
 - **Resto:** **todas** las apps del catálogo (5.1) en orden alfabético por nombre visible (`localizedStandardCompare`, así "Ajedrez" va antes de "App Store" y no importan mayúsculas ni tildes). Las frecuentes también aparecen en su lugar alfabético, igual que en Apps.
-- **Se excluye** Spotlight Light (su propio bundle id). Lo demás del catálogo entra tal cual.
+- **Se excluye** Lurch (su propio bundle id). Lo demás del catálogo entra tal cual.
 - **Uso de cada app:** se combinan dos fuentes, sin pedir permisos nuevos:
   - Spotlight: `kMDItemUseCount` y `kMDItemLastUsedDate`. macOS los actualiza cada vez que se abre una app, venga de donde venga (Dock, Finder o este panel). Ejemplo medido: WhatsApp 2657, Obsidian 965, Ghostty 768. Se obtienen con **una sola** consulta `MDQuery` sincrónica, `kMDItemContentType == "com.apple.application-bundle"` (unos 350 resultados en ~15 ms), en la cola del catálogo, justo después de cada escaneo de apps. Se cruza por ruta y se guarda en `SearchCandidate.useCount` y `lastUsed` de cada app (campos que ya existen). Si la consulta falla, se sigue sin esos datos.
   - `UsageStore.byPath` (elecciones en este panel más lo importado de Alfred).
@@ -362,18 +362,18 @@ Mismo panel, mismos colores y mismo ancho (**640 pt**). La vista Apps de macOS m
 
 ## 14. Arquitectura por herramientas (fase 8)
 
-Spotlight Light deja de ser solo un buscador: es el **mayordomo** del usuario, una sola app de barra (sin Dock) que aloja varias **herramientas** de calidad de vida. Hoy son la búsqueda (con la cuadrícula de apps), la gestión de ventanas y el historial del portapapeles. Más adelante podría sumarse, por ejemplo, un limpiador de apps. Cada herramienta vive separada en el repositorio, con su lógica pura probada aparte.
+Lurch deja de ser solo un buscador: es el **mayordomo** del usuario, una sola app de barra (sin Dock) que aloja varias **herramientas** de calidad de vida. Hoy son la búsqueda (con la cuadrícula de apps), la gestión de ventanas y el historial del portapapeles. Más adelante podría sumarse, por ejemplo, un limpiador de apps. Cada herramienta vive separada en el repositorio, con su lógica pura probada aparte.
 
 ### 14.1 Por qué una sola app
 - Un solo proceso residente, un solo permiso por tipo (Accesibilidad, Acceso total al disco), un solo login item y una sola firma.
 - Las herramientas comparten utilidades (atajos de Carbon, permisos y logs) sin duplicar código.
-- El nombre de la app, su bundle id (`local.spotlight-light`) y el ejecutable (`SpotlightLight`) **no cambian**. Si cambiaran, macOS pediría todos los permisos de nuevo. Renombrar la app queda para más adelante, si el usuario lo pide.
+- Hasta la fase 12 el nombre de la app, su bundle id (`local.spotlight-light`) y el ejecutable (`SpotlightLight`) no cambiaban, porque macOS pide todos los permisos de nuevo si cambian. En la fase 12, antes de la primera versión pública, el usuario pidió el renombre completo a **Lurch** (sección 18).
 
 ### 14.2 Estructura del repositorio
 ```
 Package.swift
 Sources/
-  App/                          target ejecutable "SpotlightLight": main.swift y AppDelegate.
+  App/                          target ejecutable "Lurch": main.swift y AppDelegate.
                                 Ciclo de vida, instancia única, argumentos, login item, tecla F18 → Apps.app.
                                 Crea las herramientas y les llama start()/stop(). Nada de lógica de herramientas.
                                 Ventana de Ajustes y sus valores guardados (sección 15), ícono de la barra
@@ -404,7 +404,7 @@ Sources/
 - **Reglas de dependencia:** `App` → `*Tool` → `*Core` y `SharedKit`. Una herramienta **nunca** importa otra herramienta. Los `*Core` no importan AppKit ni `SharedKit`. `CoreChecks` solo depende de los `*Core`.
 - **Contrato de una herramienta:** una clase `@MainActor` con `start()` (registra sus atajos y monitores) y `stop()` (los quita), creada por `AppDelegate`. Con tres herramientas sigue sin hacer falta un protocolo común: `AppDelegate` las llama una por una.
 - **Ids de atajos de Carbon** (para que no choquen): App 1–9 (F18 = 2), Search 10–19 (⌘Space = 10), Windows 20–39, Clipboard 40–49 (⌘⇧V = 40).
-- **Logs:** subsystem `local.spotlight-light` y una categoría por herramienta (`app`, `search`, `windows`, `clipboard` y `updates`). Los Ajustes registran en `app`.
+- **Logs:** subsystem `io.github.dellingeer1.lurch` y una categoría por herramienta (`app`, `search`, `windows`, `clipboard` y `updates`). Los Ajustes registran en `app`.
 - **Documentación:** `docs/SPEC.md` sigue siendo la spec general y la de la búsqueda (secciones 1–14). Cada herramienta nueva tiene su propio documento: `docs/WINDOWS.md` y `docs/CLIPBOARD.md`.
 - **Para agregar una herramienta** (por ejemplo, el limpiador): `Sources/Tools/Cleaner/CleanerCore` + `CleanerTool`, sus targets en `Package.swift`, su documento `docs/CLEANER.md`, sus checks en `CoreChecks/CleanerChecks.swift` y una línea en `AppDelegate` para crearla y arrancarla.
 
@@ -424,15 +424,15 @@ La app no tiene Dock ni menú de app, pero necesita un lugar para sus opciones, 
 - `--settings` al arrancar (se conserva, aunque abrir la app ya muestra los Ajustes).
 
 ### 15.2 Ventana
-- `NSWindow` normal (no el estilo de los paneles): con título "Ajustes de Spotlight Light", se puede cerrar pero no redimensionar, sigue la apariencia del sistema y mide **480 pt** de ancho; el alto sale del contenido. Se centra en la pantalla del mouse. Se crea una sola vez (`isReleasedWhenClosed = false`) y se reutiliza.
+- `NSWindow` normal (no el estilo de los paneles): con título "Ajustes de Lurch", se puede cerrar pero no redimensionar, sigue la apariencia del sistema y mide **480 pt** de ancho; el alto sale del contenido. Se centra en la pantalla del mouse. Se crea una sola vez (`isReleasedWhenClosed = false`) y se reutiliza.
 - Al abrirse: `NSApp.activate()` y `makeKeyAndOrderFront`. **Esc, ⌘W y ⌘Q la cierran** (la app no tiene menú, así que la ventana maneja esas teclas). Al cerrarse, `NSApp.hide(nil)` devuelve el foco a la app anterior.
 - **App normal mientras los Ajustes están abiertos** (corrección de la fase 11, encontrada por el usuario): con `activationPolicy = .accessory`, si el usuario deja los Ajustes abiertos, cambia de app y luego elige la ventana en Mission Control, la ventana aparece un segundo y queda tapada otra vez, porque macOS no deja quedar al frente a una app accesorio. Tampoco se puede volver a ella con ⌘Tab. Por eso, como hacen las apps de barra de menús (y las Preferencias de Alfred):
   - en `show()`, **antes** de `NSApp.activate()`: `NSApp.setActivationPolicy(.regular)`. Mientras la ventana esté abierta, la app aparece en el Dock (con su ícono) y en ⌘Tab, y Mission Control la trata como cualquier app;
   - al cerrarse (`windowWillClose`): `NSApp.hide(nil)` (devuelve el foco a la app anterior) y después `NSApp.setActivationPolicy(.accessory)`, y la app sale del Dock;
   - cada cambio de política se registra en el log (categoría `app`): "Ajustes abiertos: app visible en el Dock" y "Ajustes cerrados: app fuera del Dock";
-  - **menú principal mínimo**, porque con `.regular` macOS muestra la barra de menús de la app: un solo menú "Spotlight Light" con "Acerca de Spotlight Light" (`orderFrontStandardAboutPanel`), un separador, "Ocultar Spotlight Light" (⌘H, `NSApp.hide`), un separador y "Salir de Spotlight Light" **sin atajo de teclado**. No lleva ⌘Q: según la sección 3, ⌘Q en los Ajustes solo cierra la ventana, y un ⌘Q en el menú principal le ganaría a la ventana. Se crea una sola vez en `AppDelegate` y se asigna a `NSApp.mainMenu`; con `.accessory` no se ve;
+  - **menú principal mínimo**, porque con `.regular` macOS muestra la barra de menús de la app: un solo menú "Lurch" con "Acerca de Lurch" (`orderFrontStandardAboutPanel`), un separador, "Ocultar Lurch" (⌘H, `NSApp.hide`), un separador y "Salir de Lurch" **sin atajo de teclado**. No lleva ⌘Q: según la sección 3, ⌘Q en los Ajustes solo cierra la ventana, y un ⌘Q en el menú principal le ganaría a la ventana. Se crea una sola vez en `AppDelegate` y se asigna a `NSApp.mainMenu`; con `.accessory` no se ve;
   - si la ventana se oculta con ⌘H y el usuario hace clic en el ícono del Dock, `applicationShouldHandleReopen` la vuelve a mostrar, como ya hace.
-- **Cerrarla (botón rojo, Esc, ⌘W o ⌘Q) solo cierra la ventana: la app y sus herramientas siguen corriendo.** La única forma de salir desde la interfaz es "Salir de Spotlight Light" en el menú de la barra (sección 16.1).
+- **Cerrarla (botón rojo, Esc, ⌘W o ⌘Q) solo cierra la ventana: la app y sus herramientas siguen corriendo.** La única forma de salir desde la interfaz es "Salir de Lurch" en el menú de la barra (sección 16.1).
 - Los cambios se aplican **al instante**, sin botón de guardar, como en Configuración del Sistema.
 - Cada vez que la ventana se abre o vuelve a ser la ventana activa (`windowDidBecomeKey`), relee el estado real de lo que no depende de la app: el inicio de sesión (`SMAppService.mainApp.status`) y el permiso de Accesibilidad (`AXIsProcessTrusted`). Así refleja lo que el usuario cambió en Configuración del Sistema sin reabrir nada.
 
@@ -441,16 +441,16 @@ Estilo de **Configuración del Sistema** de macOS, hecho con AppKit:
 - Márgenes de 20 pt. Cada sección tiene un **título** (13 pt semibold, `labelColor`) y debajo un **grupo**: caja con esquinas redondeadas de 10 pt, fondo `NSColor.quaternarySystemFill` (o equivalente que se vea bien en claro y oscuro) y borde de 0,5 pt `separatorColor`. Entre título y grupo, 6 pt; entre un grupo y la siguiente sección, 18 pt.
 - Dentro del grupo, **filas** separadas por una línea fina (`separatorColor`) con sangría de 12 pt a los lados. Cada fila: a la izquierda el **título** (13 pt `labelColor`) y, si tiene, la **descripción** debajo (11 pt `secondaryLabelColor`, varias líneas si hace falta); a la derecha el **control**, centrado en vertical. Relleno vertical de 8 pt en filas de una línea y 10 pt en filas con descripción.
 - Encendido y apagado con **`NSSwitch`** (`controlSize = .small`), no con casillas.
-- Al pie, centrado: "Spotlight Light 1.0.0" (11 pt `tertiaryLabelColor`), con la versión leída de `CFBundleShortVersionString` (si no hay bundle, solo "Spotlight Light").
+- Al pie, centrado: "Lurch 1.1.0" (11 pt `tertiaryLabelColor`), con la versión leída de `CFBundleShortVersionString` (si no hay bundle, solo "Lurch").
 - Todo el código de vistas de la ventana vive en `Sources/App/` (no hay otra ventana así en la app). Una función auxiliar para armar filas y grupos está bien; no hace falta una jerarquía de clases.
 
 ### 15.4 Contenido
 
 **General**
-1. **"Abrir al iniciar sesión"** — `NSSwitch`. Descripción: "Spotlight Light arranca sola al encender el Mac, sin abrir ninguna ventana." Comportamiento en la sección 16.3.
+1. **"Abrir al iniciar sesión"** — `NSSwitch`. Descripción: "Lurch arranca solo al encender el Mac, sin abrir ninguna ventana." Comportamiento en la sección 16.3.
    - Si la app no corre desde `~/Applications` ni `/Applications`: el interruptor queda desactivado (gris) y la descripción dice "Disponible con la app instalada en Aplicaciones (./scripts/install.sh)."
    - Si el estado es `.requiresApproval`: la descripción dice "Falta aprobarla en Configuración del Sistema → General → Ítems de inicio." y debajo aparece un botón pequeño **"Abrir Ítems de inicio…"** que llama a `SMAppService.openSystemSettingsLoginItems()`.
-2. **"Mostrar en la barra de menús"** — `NSSwitch`, encendido por defecto. Descripción: "Si lo ocultas, abre Spotlight Light otra vez para volver a estos Ajustes." Muestra u oculta el ícono al instante (sección 16.1).
+2. **"Mostrar en la barra de menús"** — `NSSwitch`, encendido por defecto. Descripción: "Si lo ocultas, abre Lurch otra vez para volver a estos Ajustes." Muestra u oculta el ícono al instante (sección 16.1).
 3. **"Permiso de Accesibilidad"** — Descripción: "Lo usan Ventanas y el pegado directo del portapapeles." A la derecha:
    - con permiso: el texto "Concedido" (13 pt `secondaryLabelColor`) con el símbolo `checkmark.circle.fill` en `systemGreen`;
    - sin permiso: un botón **"Abrir Configuración…"** que abre `x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility` con `NSWorkspace.shared.open`. No llama a `AXIsProcessTrustedWithOptions` (eso ya lo hacen las herramientas al arrancar).
@@ -468,7 +468,7 @@ Estilo de **Configuración del Sistema** de macOS, hecho con AppKit:
 9. **"Borrar el historial"** — botón **"Borrar…"**, siempre activo (también con el historial apagado, porque lo guardado sigue en disco). Pide confirmación con una hoja: "¿Borrar todo el historial del portapapeles?", "Se borran todos los textos, imágenes y archivos guardados. No se puede deshacer.", con los botones "Borrar" (destructivo) y "Cancelar". Llama a `clipboardTool.clearHistory()`, que borra el JSON y las imágenes aunque la herramienta esté detenida.
 
 ### 15.5 Valores guardados
-- En `UserDefaults.standard` (dominio `local.spotlight-light`), con las claves y valores por defecto juntos en `Sources/App/AppSettings.swift`:
+- En `UserDefaults.standard` (dominio `io.github.dellingeer1.lurch`), con las claves y valores por defecto juntos en `Sources/App/AppSettings.swift`:
 
   | Clave | Tipo | Por defecto |
   |---|---|---|
@@ -493,7 +493,7 @@ Hasta la fase 10 la app vivía "debajo" del sistema: nada indicaba que estaba co
 ### 16.1 Ícono en la barra de menús
 - `NSStatusItem` creado con `NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)` en `Sources/App/StatusItemController.swift`.
 - **Glifo: `Resources/MenuBarIcon.svg`** (monóculo, bigote y pajarita del ícono de la sección 11, en negro sobre transparente). Lo diseñó Claude; **los cambios de diseño se hacen editando el SVG**. Se carga con `NSImage(contentsOf:)` desde `Bundle.main` (`MenuBarIcon.svg` en `Contents/Resources/`), con tamaño de 18 × 18 pt e `isTemplate = true`, para que macOS lo pinte claro u oscuro según la barra. Si el archivo no está (por ejemplo, con `swift run`), usa el símbolo `magnifyingglass` y lo registra en el log.
-- `toolTip` y etiqueta de accesibilidad: "Spotlight Light".
+- `toolTip` y etiqueta de accesibilidad: "Lurch".
 - Un clic (izquierdo o derecho) abre este menú (`statusItem.menu`):
 
   | Ítem | Atajo mostrado | Acción |
@@ -503,7 +503,7 @@ Hasta la fase 10 la app vivía "debajo" del sistema: nada indicaba que estaba co
   | — separador — | | |
   | Ajustes… | ⌘, | Abre los Ajustes (sección 15) |
   | — separador — | | |
-  | Salir de Spotlight Light | ⌘Q | `NSApp.terminate(nil)`: detiene las herramientas y cierra la app |
+  | Salir de Lurch | ⌘Q | `NSApp.terminate(nil)`: detiene las herramientas y cierra la app |
 
   - Los atajos se ponen como `keyEquivalent` + `keyEquivalentModifierMask` (⌘Space es `" "` con `.command`) solo para **mostrarlos**: un menú de la barra solo los atiende mientras está abierto, así que no chocan con los atajos globales.
   - El estado activo/desactivado de los ítems se calcula al abrir el menú (`NSMenuDelegate.menuNeedsUpdate(_:)`) con `autoenablesItems = false`.
@@ -554,7 +554,7 @@ Hasta la fase 10 la app vivía "debajo" del sistema: nada indicaba que estaba co
 
 ### 16.5 Scripts
 - `scripts/build.sh` copia `Resources/MenuBarIcon.svg` a `Contents/Resources/`, igual que el `.icns`.
-- `scripts/install.sh`: en el resumen final, la línea del inicio de sesión dice que depende del ajuste "Abrir al iniciar sesión" (activado por defecto) y que se aplica al abrir la app. Agrega una línea "Se abrieron los Ajustes de Spotlight Light" porque `open` ahora los muestra.
+- `scripts/install.sh`: en el resumen final, la línea del inicio de sesión dice que depende del ajuste "Abrir al iniciar sesión" (activado por defecto) y que se aplica al abrir la app. Agrega una línea "Se abrieron los Ajustes de Lurch" porque `open` ahora los muestra.
 - `scripts/uninstall.sh` no cambia.
 
 ### 16.6 Archivos de la fase 11
@@ -567,14 +567,14 @@ Hasta la fase 10 la app vivía "debajo" del sistema: nada indicaba que estaba co
 Hasta la fase 11, actualizar exigía clonar el repositorio y correr `./scripts/install.sh`. Desde la fase 12 cualquier persona puede actualizar sin la terminal: la app revisa sola si hay una versión nueva en GitHub, avisa y, con un clic, la baja, comprueba que esté firmada igual que ella, se reemplaza y se reinicia. **Nunca instala sin que el usuario lo pida.**
 
 ### 17.1 De dónde salen las versiones
-- Repositorio público `Dellingeer1/spotlight-light`. Cada versión es una **release** de GitHub con etiqueta `v<versión>` (por ejemplo `v1.1.0`) y un adjunto **`Spotlight-Light-<versión>.zip`** con `Spotlight Light.app` en la raíz, firmado con el certificado estable de la sección 10.2.
-- La app consulta `https://api.github.com/repos/Dellingeer1/spotlight-light/releases/latest` (GitHub ya excluye borradores y versiones previas). Cabeceras: `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28` y `User-Agent: SpotlightLight/<versión>`. Sin token ni datos del usuario.
+- Repositorio público `Dellingeer1/lurch`. Cada versión es una **release** de GitHub con etiqueta `v<versión>` (por ejemplo `v1.1.0`) y un adjunto **`Lurch-<versión>.zip`** con `Lurch.app` en la raíz, firmado con el certificado estable de la sección 10.2.
+- La app consulta `https://api.github.com/repos/Dellingeer1/lurch/releases/latest` (GitHub ya excluye borradores y versiones previas). Cabeceras: `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28` y `User-Agent: Lurch/<versión>`. Sin token ni datos del usuario.
 - La versión instalada es `CFBundleShortVersionString`. `Resources/Info.plist` pasa a **1.1.0** (`CFBundleShortVersionString` y `CFBundleVersion`).
 
 ### 17.2 Lógica pura (`UpdatesCore`, probada en `CoreChecks`)
 - `AppVersion`: `Comparable`, se crea desde `"1.2.3"`, `"v1.2.3"` o `"1.2"` (lo que falta vale 0). Cualquier otra cosa (`""`, `"1.x"`, `"1.2.3.4"`, negativos) da `nil`. `description` devuelve `"1.2.3"`.
 - `ReleaseInfo` (`Decodable`, con los nombres de la API: `tag_name`, `name`, `html_url`, `body`, `draft`, `prerelease`, `assets[]` con `name`, `browser_download_url` y `size`). Los campos opcionales de la API pueden faltar o venir `null` sin que falle la decodificación.
-- `UpdateCheck.assetName(for: AppVersion) -> String` = `"Spotlight-Light-\(version).zip"`.
+- `UpdateCheck.assetName(for: AppVersion) -> String` = `"Lurch-\(version).zip"`.
 - `UpdateCheck.evaluate(currentVersion: String, release: ReleaseInfo) -> UpdateCheckResult`:
   - `.invalid(String)` si la versión actual o la etiqueta no se pueden leer, si la release es borrador o previa, o si no trae exactamente el adjunto de `assetName`; el texto explica por qué, en español;
   - `.upToDate(AppVersion)` si la de GitHub es igual o más vieja que la instalada;
@@ -597,7 +597,7 @@ Hasta la fase 11, actualizar exigía clonar el repositorio y correr `./scripts/i
 3. **Descomprimir** con `/usr/bin/ditto -x -k <zip> <carpeta>` (`Process`, esperando su fin sin bloquear el hilo principal).
 4. **Validar la app nueva:** tiene que haber exactamente un `.app` en la carpeta, con `CFBundleIdentifier` igual al de la app que corre y `CFBundleShortVersionString` igual a la versión anunciada.
 5. **Validar la firma** con Security: el requisito designado de la app que corre (`SecCodeCopySelf` + `SecCodeCopyDesignatedRequirement`) debe cumplirlo la app nueva (`SecStaticCodeCreateWithPath` + `SecStaticCodeCheckValidity` con validación estricta, todas las arquitecturas y código anidado). Así solo se instala lo firmado con el mismo certificado. Si falla: "La actualización no está firmada igual que esta app; no se instaló." (Una copia compilada a mano con firma ad-hoc nunca acepta actualizaciones: es lo esperado.)
-6. **Reemplazar** con `FileManager.replaceItemAt(bundleURL, withItemAt: appNueva)`. Si macOS lo impide por permisos (la protección "Gestión de apps" puede hacerlo con una app que se bajó con el navegador), el mensaje es "macOS no dejó reemplazar la app. Permite a Spotlight Light en Configuración del Sistema → Privacidad y seguridad → Gestión de apps y vuelve a intentarlo." con un botón **"Abrir Gestión de apps…"** (`x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles`).
+6. **Reemplazar** con `FileManager.replaceItemAt(bundleURL, withItemAt: appNueva)`. Si macOS lo impide por permisos (la protección "Gestión de apps" puede hacerlo con una app que se bajó con el navegador), el mensaje es "macOS no dejó reemplazar la app. Permite a Lurch en Configuración del Sistema → Privacidad y seguridad → Gestión de apps y vuelve a intentarlo." con un botón **"Abrir Gestión de apps…"** (`x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles`).
 7. **Reiniciar:** guarda `updates.justInstalledVersion` = versión nueva, lanza con `Process` un ayudante `/bin/sh -c 'while kill -0 <pid> 2>/dev/null; do sleep 0.2; done; /usr/bin/open "<ruta de la app>"'` y pide a `AppDelegate` que cierre la app (`onRelaunchRequested` → `NSApp.terminate(nil)`). La app nueva arranca como abierta por el usuario, así que muestra los Ajustes.
 - La carpeta temporal se borra siempre, salga bien o mal.
 - Al arrancar, si `updates.justInstalledVersion` coincide con la versión que corre, los Ajustes muestran "Se actualizó a la versión X." en la fila de versión, se registra "Actualizado a la versión X" en el log y se borra la clave.
@@ -634,11 +634,36 @@ Hasta la fase 11, actualizar exigía clonar el repositorio y correr `./scripts/i
 Lo ejecuta solo el dueño del repositorio (los agentes tienen prohibido ejecutarlo). Uso: `./scripts/release.sh`, sin argumentos; la versión sale de `Resources/Info.plist`.
 1. **Comprobaciones** (si alguna falla, se detiene sin publicar nada): `CFBundleShortVersionString` y `CFBundleVersion` iguales; árbol de git limpio; rama `main`; `HEAD` igual a `origin/main` (después de `git fetch`); la etiqueta `v<versión>` no existe ni en local ni en `origin`; existe `docs/releases/<versión>.md` (las notas); `gh auth status` correcto.
 2. **Compilar y firmar:** `scripts/build.sh` y luego `codesign --force --sign "$SIGN_IDENTITY"` (por defecto `Dellingeer`), **sin** recurrir a ad-hoc: si la identidad no existe, se detiene. Verifica con `codesign --verify --strict`.
-3. **Empaquetar:** `ditto -c -k --sequesterRsrc --keepParent "build/Spotlight Light.app" "build/release/Spotlight-Light-<versión>.zip"` e imprime su SHA-256.
-4. **Publicar:** `gh release create "v<versión>" <zip> --repo "${RELEASE_REPO:-Dellingeer1/spotlight-light}" --target "$(git rev-parse HEAD)" --title "Spotlight Light <versión>" --notes-file docs/releases/<versión>.md` y después `git fetch --tags`.
+3. **Empaquetar:** `ditto -c -k --sequesterRsrc --keepParent "build/Lurch.app" "build/release/Lurch-<versión>.zip"` e imprime su SHA-256.
+4. **Publicar:** `gh release create "v<versión>" <zip> --repo "${RELEASE_REPO:-Dellingeer1/lurch}" --target "$(git rev-parse HEAD)" --title "Lurch <versión>" --notes-file docs/releases/<versión>.md` y después `git fetch --tags`.
 5. Imprime la URL de la release.
 
 ### 17.9 Primera instalación sin la terminal (documentar en el README)
-- Bajar `Spotlight-Light-<versión>.zip` de la página de releases, abrirlo y mover `Spotlight Light.app` a **Aplicaciones**.
+- Bajar `Lurch-<versión>.zip` de la página de releases, abrirlo y mover `Lurch.app` a **Aplicaciones**.
 - La app no está notarizada por Apple (eso requiere una cuenta de desarrollador paga), así que la primera vez macOS la bloquea: hay que ir a **Configuración del Sistema → Privacidad y seguridad** y pulsar **"Abrir igualmente"**. Solo la primera vez; las actualizaciones posteriores no lo piden.
 - La reasignación de **fn+F4** (sección 12) solo la instala `scripts/install.sh`. Con la app bajada de GitHub, el resto funciona igual.
+
+## 18. Nombre: Lurch (fase 12)
+
+Antes de publicar la primera versión, el usuario renombró la app a **Lurch**, el mayordomo de los Locos Addams, a tono con el ícono del mayordomo (sección 11, que no cambia). Es un renombre **completo**: para macOS es una app nueva. Se hizo ahora porque todavía nadie más la usaba.
+
+| Qué | Antes | Ahora |
+|---|---|---|
+| Nombre visible (`CFBundleName`, `CFBundleDisplayName`, textos) | Spotlight Light | **Lurch** |
+| Bundle | `Spotlight Light.app` | `Lurch.app` |
+| Ejecutable, producto y target de SwiftPM | `SpotlightLight` | `Lurch` |
+| Paquete SwiftPM | `spotlight-light` | `lurch` |
+| Bundle id y subsystem de logs (`logSubsystem`) | `local.spotlight-light` | `io.github.dellingeer1.lurch` |
+| Etiquetas de colas de Dispatch | `local.spotlight-light.*` | `io.github.dellingeer1.lurch.*` |
+| Datos (historial del portapapeles, aprendizaje de la búsqueda) | `~/Library/Application Support/spotlight-light/` | `~/Library/Application Support/Lurch/` |
+| Ajustes (`UserDefaults`) | dominio `local.spotlight-light` | dominio `io.github.dellingeer1.lurch` (las claves no cambian) |
+| LaunchAgent de fn+F4 (sección 12) | `local.spotlight-light.keymap` | `io.github.dellingeer1.lurch.keymap` |
+| Repositorio público | — | `github.com/Dellingeer1/lurch` |
+| Adjunto de cada release | — | `Lurch-<versión>.zip` |
+| Título de cada release | — | `Lurch <versión>` |
+| `User-Agent` del actualizador | — | `Lurch/<versión>` |
+
+- **Textos de la interfaz:** "Ajustes de Lurch", "Acerca de Lurch", "Ocultar Lurch", "Salir de Lurch", pie "Lurch 1.1.0", tooltip y etiqueta de accesibilidad "Lurch". Las frases con género pasan a masculino: "Lurch arranca solo al encender el Mac, sin abrir ninguna ventana." y "Si lo ocultas, abre Lurch otra vez para volver a estos Ajustes.". La alerta de ⌘Space termina en "…y vuelve a abrir Lurch". El error de 17.4 dice "Permite a Lurch en Configuración del Sistema → …".
+- **Lo que no cambia:** las claves de `UserDefaults`, las categorías de log, los ids de atajos de Carbon, el ícono y la versión (1.1.0).
+- **Sin código de migración:** la app no busca datos de "Spotlight Light". La única instalación anterior era la del autor, y su migración se hace una sola vez a mano: se quita el login item viejo, se borran `~/Applications/Spotlight Light.app` y el LaunchAgent `local.spotlight-light.keymap`, y se copian el dominio de ajustes y la carpeta de datos a los nombres nuevos.
+- Las secciones anteriores conservan "Spotlight Light" solo donde cuentan historia (por ejemplo, avisos que macOS mostró con ese nombre). Todo lo que describe el comportamiento actual usa Lurch.

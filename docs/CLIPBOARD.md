@@ -13,7 +13,7 @@ Las tomó el usuario el 2026-12-05.
 | Contenido | **Texto, imágenes y archivos** (sección 3). El texto se guarda y se pega como texto plano, sin formato, igual que Alfred |
 | Vigilancia | **Sondeo cada 0,5 s** de `NSPasteboard.general.changeCount` (sección 2). Es la **única excepción** a la regla "sin timers ni sondeos" de `docs/SPEC.md`, sección 9; el usuario la aceptó con la condición de que sea eficiente (metas en la sección 9 de este documento) |
 | Apagado | Interruptor en **Ajustes** (`docs/SPEC.md`, sección 15). Apagado no hay timer, ni atajo, ni historial en memoria |
-| Persistencia | En disco, en `~/Library/Application Support/spotlight-light/clipboard/` (sección 5), para que sobreviva a reinicios como en Alfred |
+| Persistencia | En disco, en `~/Library/Application Support/Lurch/clipboard/` (sección 5), para que sobreviva a reinicios como en Alfred |
 
 ## 2. Vigilar el portapapeles
 
@@ -59,7 +59,7 @@ Si se copia algo que ya está en el historial, no se agrega otra entrada: la que
 
 ## 5. Guardado en disco
 
-- Carpeta `~/Library/Application Support/spotlight-light/clipboard/`, con permisos **0700**:
+- Carpeta `~/Library/Application Support/Lurch/clipboard/`, con permisos **0700**:
   - `history.json`, con `{"version": 1, "entries": [...]}` y permisos **0600**;
   - `images/<id>.png`, también con **0600**.
 - Se guarda con escritura atómica y **agrupada**: después de un cambio se programa una sola escritura 1 s más tarde, en la cola de fondo (una tarea de una sola vez, no un timer periódico). Si llegan más cambios, se reprograma. Al detener la herramienta (`stop()`), y al cerrar la app, se guarda en el momento.
@@ -78,7 +78,7 @@ Al elegir un elemento (↩, doble clic o ⌘1…⌘9):
    - **imagen:** los datos `.png` y una representación `.tiff`, para las apps que solo aceptan TIFF.
 3. Se anota el `changeCount` nuevo (sección 3.1) y el elemento sube al primer lugar, como una copia más.
 4. **Si hay permiso de Accesibilidad**, 50 ms después (una tarea de una sola vez) se envía **⌘V**: `CGEvent` de tecla abajo y tecla arriba con `kVK_ANSI_V`, flags **solo** `.maskCommand` (para que no se cuele el ⇧ u otra tecla que el usuario todavía tenga apretada) y `post(tap: .cghidEventTap)`.
-   - **No se envía** si la app activa en ese momento es Spotlight Light (por ejemplo, si están abiertos los Ajustes): queda copiado y nada más.
+   - **No se envía** si la app activa en ese momento es Lurch (por ejemplo, si están abiertos los Ajustes): queda copiado y nada más.
 5. **Sin permiso de Accesibilidad:** queda copiado y no se pega. Se llama a `AccessibilityPermission.requestIfNeeded()`, como en las ventanas (`docs/WINDOWS.md`, sección 7), y se registra en el log.
 
 Con **⌘↩** el elemento solo se copia: se hacen los pasos 1 a 3, sin el 4.

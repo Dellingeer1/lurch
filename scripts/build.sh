@@ -20,13 +20,13 @@ done
 swift build -c release
 
 BIN_DIR="$(swift build -c release --show-bin-path)"
-BIN_PATH="$BIN_DIR/SpotlightLight"
-APP_DIR="$ROOT_DIR/build/Spotlight Light.app"
+BIN_PATH="$BIN_DIR/Lurch"
+APP_DIR="$ROOT_DIR/build/Lurch.app"
 
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 
-cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/SpotlightLight"
+cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/Lurch"
 cp "$ROOT_DIR/Resources/Info.plist" "$APP_DIR/Contents/Info.plist"
 if [ -f "$ROOT_DIR/Resources/AppIcon.icns" ]; then
     cp "$ROOT_DIR/Resources/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
@@ -40,10 +40,10 @@ codesign --force --sign - "$APP_DIR"
 echo "$APP_DIR"
 
 if [ "$RUN_AFTER_BUILD" = true ]; then
-    if pkill -f "Spotlight Light.app/Contents/MacOS/SpotlightLight" 2>/dev/null; then
+    if pkill -f "Lurch.app/Contents/MacOS/Lurch" 2>/dev/null; then
         # Esperar brevemente a que termine la instancia anterior antes de relanzar.
         for _ in 1 2 3 4 5 6 7 8 9 10; do
-            if ! pgrep -f "Spotlight Light.app/Contents/MacOS/SpotlightLight" >/dev/null 2>&1; then
+            if ! pgrep -f "Lurch.app/Contents/MacOS/Lurch" >/dev/null 2>&1; then
                 break
             fi
             sleep 0.1

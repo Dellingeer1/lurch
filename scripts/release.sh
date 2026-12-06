@@ -22,10 +22,10 @@ VERSION="$SHORT_VERSION"
 TAG="v$VERSION"
 NOTES_FILE="$ROOT_DIR/docs/releases/$VERSION.md"
 SIGN_IDENTITY="${SIGN_IDENTITY:-Dellingeer}"
-RELEASE_REPO="${RELEASE_REPO:-Dellingeer1/spotlight-light}"
-APP_DIR="$ROOT_DIR/build/Spotlight Light.app"
+RELEASE_REPO="${RELEASE_REPO:-Dellingeer1/lurch}"
+APP_DIR="$ROOT_DIR/build/Lurch.app"
 RELEASE_DIR="$ROOT_DIR/build/release"
-ZIP_PATH="$RELEASE_DIR/Spotlight-Light-$VERSION.zip"
+ZIP_PATH="$RELEASE_DIR/Lurch-$VERSION.zip"
 
 if [ -n "$(git status --porcelain)" ]; then
     echo "Error: el árbol de git tiene cambios sin confirmar." >&2
@@ -86,7 +86,7 @@ shasum -a 256 "$ZIP_PATH"
 RELEASE_URL="$(gh release create "$TAG" "$ZIP_PATH" \
     --repo "$RELEASE_REPO" \
     --target "$HEAD_SHA" \
-    --title "Spotlight Light $VERSION" \
+    --title "Lurch $VERSION" \
     --notes-file "$NOTES_FILE")"
 
 git fetch --tags

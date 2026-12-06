@@ -1,6 +1,6 @@
 import Foundation
 
-/// Claves y valores por defecto de los Ajustes de Spotlight Light en `UserDefaults.standard` (sección 15.5).
+/// Claves y valores por defecto de los Ajustes de Lurch en `UserDefaults.standard` (sección 15.5).
 @MainActor
 final class AppSettings {
     enum Keys {

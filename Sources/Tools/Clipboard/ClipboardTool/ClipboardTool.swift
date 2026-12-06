@@ -34,7 +34,7 @@ public final class ClipboardTool: NSObject, NSWindowDelegate {
     private let showOnLaunch: Bool
     private let isTestDirectoryMode: Bool
     private let store: ClipStore
-    private let ioQueue = DispatchQueue(label: "local.spotlight-light.clipboard.io", qos: .utility)
+    private let ioQueue = DispatchQueue(label: "io.github.dellingeer1.lurch.clipboard.io", qos: .utility)
 
     private var hasHandledInitialLaunchShow = false
     private var isStarted = false
@@ -628,7 +628,7 @@ public final class ClipboardTool: NSObject, NSWindowDelegate {
             guard targetBundle != selfBundleID else {
                 if self?.debugMode == true {
                     self?.logger.info(
-                        "Pegado omitido (app activa es Spotlight Light): tipo=\(kindLabel, privacy: .public), ⌘V=false"
+                        "Pegado omitido (app activa es Lurch): tipo=\(kindLabel, privacy: .public), ⌘V=false"
                     )
                 }
                 return

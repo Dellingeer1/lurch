@@ -11,10 +11,10 @@ fi
 
 INSTALL_DIR="${INSTALL_DIR:-$HOME/Applications}"
 SIGN_IDENTITY="${SIGN_IDENTITY:-Dellingeer}"
-APP_NAME="Spotlight Light.app"
+APP_NAME="Lurch.app"
 BUILD_APP="$ROOT_DIR/build/$APP_NAME"
 TARGET_APP="$INSTALL_DIR/$APP_NAME"
-KEYMAP_LABEL="local.spotlight-light.keymap"
+KEYMAP_LABEL="io.github.dellingeer1.lurch.keymap"
 KEYMAP_PLIST="$HOME/Library/LaunchAgents/$KEYMAP_LABEL.plist"
 KEYMAP_JSON='{"UserKeyMapping":[{"HIDKeyboardModifierMappingSrc":0xC00000221,"HIDKeyboardModifierMappingDst":0x70000006D}]}'
 
@@ -62,9 +62,9 @@ EOF
 "$ROOT_DIR/scripts/build.sh"
 
 # 2. Cerrar cualquier instancia en ejecución (de cualquier ruta).
-if pkill -f "Spotlight Light.app/Contents/MacOS/SpotlightLight" 2>/dev/null; then
+if pkill -f "Lurch.app/Contents/MacOS/Lurch" 2>/dev/null; then
     for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
-        if ! pgrep -f "Spotlight Light.app/Contents/MacOS/SpotlightLight" >/dev/null 2>&1; then
+        if ! pgrep -f "Lurch.app/Contents/MacOS/Lurch" >/dev/null 2>&1; then
             break
         fi
         sleep 0.1
@@ -113,4 +113,4 @@ echo "Instalado: $TARGET_APP"
 echo "Firma usada: $SIGN_DESCRIPTION"
 echo "Abrir al iniciar sesión: $LOGIN_ITEM_DESCRIPTION"
 echo "Reasignación fn+F4 → F18: $KEYMAP_DESCRIPTION"
-echo "Se abrieron los Ajustes de Spotlight Light"
+echo "Se abrieron los Ajustes de Lurch"

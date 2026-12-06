@@ -5,7 +5,7 @@ final class IconCache: @unchecked Sendable {
     static let shared = IconCache()
 
     private let cache = NSCache<NSString, NSImage>()
-    private let precacheQueue = DispatchQueue(label: "local.spotlight-light.iconcache", qos: .utility)
+    private let precacheQueue = DispatchQueue(label: "io.github.dellingeer1.lurch.iconcache", qos: .utility)
 
     init(countLimit: Int = 512) {
         cache.countLimit = countLimit

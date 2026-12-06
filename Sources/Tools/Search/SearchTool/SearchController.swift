@@ -12,10 +12,10 @@ final class SearchController {
     private let analysisCache = CandidateAnalysisCache()
 
     /// Colas separadas para que metadatos lentos (p. ej. CloudStorage) nunca bloqueen `MDQuery`.
-    private let queryQueue = DispatchQueue(label: "local.spotlight-light.mdquery", qos: .userInitiated)
-    private let catalogQueue = DispatchQueue(label: "local.spotlight-light.catalog", qos: .userInitiated)
+    private let queryQueue = DispatchQueue(label: "io.github.dellingeer1.lurch.mdquery", qos: .userInitiated)
+    private let catalogQueue = DispatchQueue(label: "io.github.dellingeer1.lurch.catalog", qos: .userInitiated)
     private let knownItemsQueue = DispatchQueue(
-        label: "local.spotlight-light.known",
+        label: "io.github.dellingeer1.lurch.known",
         qos: .utility,
         attributes: .concurrent
     )
