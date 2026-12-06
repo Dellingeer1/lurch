@@ -17,10 +17,15 @@ public final class SearchTool: NSObject, NSWindowDelegate {
     private let debugMode: Bool
     private let launchQuery: String?
 
+    private var isStarted = false
+    private var hasPerformedInitialSetup = false
+    private var hasHandledInitialLaunchShow = false
+    private var hasCreatedPanel = false
     private var searchHotKey: HotKey?
     private lazy var searchController = SearchController(debugMode: debugMode)
     private let searchViewController = SearchViewController()
     private lazy var panel: FloatingPanel = {
+        hasCreatedPanel = true
         let panel = FloatingPanel(
             width: Theme.panelWidth,
             initialHeight: Theme.panelHeight(forResultCount: 0)
@@ -48,41 +53,52 @@ public final class SearchTool: NSObject, NSWindowDelegate {
 
     /// Inicia la herramienta: enlaza vistas y controlador, carga el catálogo y registra ⌘Space.
     public func start() {
-        configureBindings()
-        searchController.startUpImportAndKnownItems()
-        if !showOnLaunch {
+        guard !isStarted else { return }
+        isStarted = true
+
+        if !hasPerformedInitialSetup {
+            hasPerformedInitialSetup = true
+            configureBindings()
+            searchController.startUpImportAndKnownItems()
+        }
+
+        let shouldShowNow = showOnLaunch && !hasHandledInitialLaunchShow
+        if !shouldShowNow {
             searchController.refreshAppCatalog()
         }
 
-        let searchHotKey = HotKey(
-            keyCode: UInt32(kVK_Space),
-            modifiers: UInt32(cmdKey),
-            id: Self.hotKeyID
-        ) { [weak self] in
-            self?.togglePanel()
-        }
-        let status = searchHotKey.register()
-        if status == noErr {
-            self.searchHotKey = searchHotKey
-            logger.info("Atajo ⌘Space registrado")
-        } else if showOnLaunch {
-            logger.error("No se pudo registrar ⌘Space (OSStatus \(status)); continuando por --show")
-        } else {
-            // Sección 3: un fallo al registrar el atajo muestra la alerta pero nunca cierra la app.
-            logger.error("No se pudo registrar ⌘Space (OSStatus \(status)); mostrando alerta y continuando sin atajo")
-            showHotKeyConflictAlert()
+        if searchHotKey == nil {
+            let searchHotKey = HotKey(
+                keyCode: UInt32(kVK_Space),
+                modifiers: UInt32(cmdKey),
+                id: Self.hotKeyID
+            ) { [weak self] in
+                self?.togglePanel()
+            }
+            let status = searchHotKey.register()
+            if status == noErr {
+                self.searchHotKey = searchHotKey
+                logger.info("Atajo ⌘Space registrado")
+            } else if shouldShowNow {
+                logger.error("No se pudo registrar ⌘Space (OSStatus \(status)); continuando por --show")
+            } else {
+                // Sección 3: un fallo al registrar el atajo muestra la alerta pero nunca cierra la app.
+                logger.error("No se pudo registrar ⌘Space (OSStatus \(status)); mostrando alerta y continuando sin atajo")
+                showHotKeyConflictAlert()
+            }
         }
 
-        if showOnLaunch {
+        if shouldShowNow {
+            hasHandledInitialLaunchShow = true
             showPanel(initialQuery: launchQuery ?? "")
         }
     }
 
     /// Detiene la herramienta: quita monitores, cancela búsquedas y libera el atajo ⌘Space.
     public func stop() {
-        removeGlobalClickMonitor()
-        searchController.cancelSearch()
-        searchViewController.cancelPendingTasks()
+        guard isStarted else { return }
+        isStarted = false
+        hidePanel(reason: "stop")
         searchHotKey?.unregister()
         searchHotKey = nil
     }
@@ -95,6 +111,7 @@ public final class SearchTool: NSObject, NSWindowDelegate {
 
     /// Muestra el panel en la pantalla donde está el cursor, con la cuadrícula o con `initialQuery`.
     public func showPanel(initialQuery: String = "") {
+        guard isStarted else { return }
         searchController.cancelSearch()
         searchController.refreshAppCatalog()
 
@@ -121,7 +138,8 @@ public final class SearchTool: NSObject, NSWindowDelegate {
     }
 
     private func togglePanel() {
-        if panel.isVisible {
+        guard isStarted else { return }
+        if hasCreatedPanel, panel.isVisible {
             hidePanel(reason: "toggle")
         } else {
             showPanel()
@@ -132,7 +150,7 @@ public final class SearchTool: NSObject, NSWindowDelegate {
         removeGlobalClickMonitor()
         searchController.cancelSearch()
         searchViewController.cancelPendingTasks()
-        guard panel.isVisible else { return }
+        guard hasCreatedPanel, panel.isVisible else { return }
         if debugMode {
             logger.info("Panel ocultado (\(reason, privacy: .public))")
         }

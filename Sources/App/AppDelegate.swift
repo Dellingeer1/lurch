@@ -3,8 +3,8 @@ import Carbon.HIToolbox
 import ClipboardTool
 import os
 import SearchTool
-import ServiceManagement
 import SharedKit
+import UpdatesTool
 import WindowsTool
 
 /// Coordina el ciclo de vida de la app, instancia única, argumentos, login item, F18, Ajustes y el arranque de herramientas.
@@ -22,22 +22,72 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let openSettingsOnLaunch: Bool
     private let showClipboardOnLaunch: Bool
     private let clipboardDataDirectory: URL?
+    private let updateFeedURL: URL?
+    private let installUpdateOnLaunch: Bool
 
     private var appsGridHotKey: HotKey?
     private lazy var searchTool = SearchTool(
-        showOnLaunch: showOnLaunch,
+        showOnLaunch: showOnLaunch && settings.searchEnabled,
         debugMode: debugMode,
         launchQuery: launchQuery
     )
     private lazy var windowsTool = WindowsTool(debugMode: debugMode)
     private lazy var clipboardTool = ClipboardTool(
         debugMode: debugMode,
-        showOnLaunch: showClipboardOnLaunch,
+        showOnLaunch: showClipboardOnLaunch && settings.clipboardEnabled,
         dataDirectory: clipboardDataDirectory,
         retentionDays: settings.clipboardRetentionDays
     )
+    private lazy var updatesTool = UpdatesTool(feedURL: updateFeedURL)
+    private lazy var statusItemController = StatusItemController(
+        onSearch: { [weak self] in
+            self?.searchTool.showPanel()
+        },
+        onClipboard: { [weak self] in
+            self?.clipboardTool.showPanel()
+        },
+        onOpenSettings: { [weak self] in
+            self?.openSettings()
+        },
+        onQuit: {
+            NSApp.terminate(nil)
+        },
+        isSearchEnabled: { [weak self] in
+            self?.settings.searchEnabled ?? false
+        },
+        isClipboardEnabled: { [weak self] in
+            self?.settings.clipboardEnabled ?? false
+        }
+    )
     private lazy var settingsWindowController: SettingsWindowController = {
         let controller = SettingsWindowController(settings: settings)
+        controller.onShowMenuBarIconChange = { [weak self] visible in
+            self?.statusItemController.isVisible = visible
+        }
+        controller.onSearchEnabledChange = { [weak self] enabled in
+            guard let self else { return }
+            if enabled {
+                self.searchTool.start()
+            } else {
+                self.searchTool.stop()
+            }
+        }
+        controller.onAppsGridEnabledChange = { [weak self] enabled in
+            guard let self else { return }
+            if enabled {
+                self.registerAppsGridHotKey()
+            } else {
+                self.unregisterAppsGridHotKey()
+            }
+        }
+        controller.onWindowsEnabledChange = { [weak self] enabled in
+            guard let self else { return }
+            if enabled {
+                self.windowsTool.start()
+            } else {
+                self.windowsTool.stop()
+            }
+        }
         controller.onClipboardEnabledChange = { [weak self] enabled in
             guard let self else { return }
             if enabled {
@@ -51,6 +101,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         controller.onClearHistory = { [weak self] in
             self?.clipboardTool.clearHistory()
+        }
+        controller.onUpdatesAutoCheckChange = { [weak self] enabled in
+            guard let self else { return }
+            if enabled {
+                self.updatesTool.start()
+            } else {
+                self.updatesTool.stop()
+            }
+        }
+        controller.onCheckForUpdates = { [weak self] in
+            self?.updatesTool.checkNow()
+        }
+        controller.onInstallUpdate = { [weak self] in
+            self?.updatesTool.installAvailableUpdate()
+        }
+        controller.onRetryUpdate = { [weak self] in
+            self?.updatesTool.retry()
         }
         return controller
     }()
@@ -69,12 +136,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             self.clipboardDataDirectory = nil
         }
+        if let feedArg = Self.parseArgumentValue(flag: "--update-feed", from: arguments), !feedArg.isEmpty {
+            if let parsedURL = URL(string: feedArg), parsedURL.scheme != nil {
+                self.updateFeedURL = parsedURL
+            } else {
+                let expanded = (feedArg as NSString).expandingTildeInPath
+                self.updateFeedURL = URL(fileURLWithPath: expanded)
+            }
+        } else {
+            self.updateFeedURL = nil
+        }
+        self.installUpdateOnLaunch = arguments.contains("--install-update")
         super.init()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if unregisterLoginItem {
-            handleUnregisterLoginItem()
+            LoginItem.unregisterForCommand(logger: logger)
             NSApp.terminate(nil)
             return
         }
@@ -85,26 +163,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
+        let launchedAtLogin = LoginItem.wasLaunchedAtLogin()
+        if launchedAtLogin {
+            logger.info("Arranque: inicio de sesión")
+        } else {
+            logger.info("Arranque: abierta por el usuario")
+        }
+
         if debugMode {
             logger.info("Modo --debug activo")
         }
 
-        registerLoginItemIfEligible()
+        installMainMenu()
+        LoginItem.syncOnLaunch(desiredEnabled: settings.launchAtLogin, logger: logger)
 
-        // Atajo de la app: F18 sin modificadores para abrir la cuadrícula de apps (sección 12).
-        let appsGridHotKey = HotKey(
-            keyCode: UInt32(kVK_F18),
-            modifiers: 0,
-            id: Self.appsGridHotKeyID
-        ) { [weak self] in
-            self?.openAppsGrid()
-        }
-        let appsStatus = appsGridHotKey.register()
-        if appsStatus == noErr {
-            self.appsGridHotKey = appsGridHotKey
-            logger.info("Atajo F18 registrado (abre Apps.app)")
+        if settings.showMenuBarIcon {
+            statusItemController.isVisible = true
         } else {
-            logger.error("No se pudo registrar F18 (OSStatus \(appsStatus))")
+            statusItemController.isVisible = false
+            logger.info("Ícono de la barra de menús desactivado en Ajustes")
         }
 
         searchTool.onOpenSettings = { [weak self] in
@@ -113,17 +190,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         clipboardTool.onOpenSettings = { [weak self] in
             self?.openSettings()
         }
+        updatesTool.onStateChange = { [weak self] state in
+            self?.applyUpdateState(state)
+        }
+        updatesTool.onRelaunchRequested = {
+            NSApp.terminate(nil)
+        }
+        applyUpdateState(updatesTool.state)
 
-        searchTool.start()
-        windowsTool.start()
+        if settings.searchEnabled {
+            searchTool.start()
+        } else {
+            logger.info("Búsqueda desactivada en Ajustes")
+            if showOnLaunch {
+                logger.info("Argumento --show ignorado: búsqueda desactivada en Ajustes")
+            }
+        }
+
+        if settings.appsGridEnabled {
+            registerAppsGridHotKey()
+        } else {
+            logger.info("Atajo F18 (Apps.app) desactivado en Ajustes")
+        }
+
+        if settings.windowsEnabled {
+            windowsTool.start()
+        } else {
+            logger.info("Ordenar ventanas desactivado en Ajustes")
+        }
 
         if settings.clipboardEnabled {
             clipboardTool.start()
         } else {
             logger.info("Historial del portapapeles desactivado en Ajustes")
+            if showClipboardOnLaunch {
+                logger.info("Argumento --show-clipboard ignorado: historial del portapapeles desactivado en Ajustes")
+            }
         }
 
-        if openSettingsOnLaunch {
+        if settings.updatesAutoCheck {
+            updatesTool.start()
+        } else {
+            logger.info("Actualizaciones automáticas desactivadas en Ajustes")
+        }
+
+        if installUpdateOnLaunch {
+            logger.info("Argumento --install-update activo: revisando e instalando actualización si corresponde")
+            updatesTool.checkAndInstallNow()
+        }
+
+        let shouldOpenSettings = openSettingsOnLaunch || (!launchedAtLogin && !showOnLaunch && !showClipboardOnLaunch)
+        if shouldOpenSettings {
             openSettings()
         }
     }
@@ -134,15 +251,87 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        updatesTool.stop()
         clipboardTool.stop()
         searchTool.stop()
         windowsTool.stop()
-        appsGridHotKey?.unregister()
-        appsGridHotKey = nil
+        unregisterAppsGridHotKey()
+    }
+
+    private func applyUpdateState(_ state: UpdateState) {
+        settingsWindowController.applyUpdateState(state)
+        if case .available(let version, _, _) = state {
+            statusItemController.availableUpdateVersion = version
+        } else {
+            statusItemController.availableUpdateVersion = nil
+        }
     }
 
     private func openSettings() {
         settingsWindowController.show()
+    }
+
+    private func installMainMenu() {
+        let mainMenu = NSMenu()
+        let appMenuItem = NSMenuItem()
+        let appMenu = NSMenu(title: "Spotlight Light")
+
+        let aboutItem = NSMenuItem(
+            title: "Acerca de Spotlight Light",
+            action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
+            keyEquivalent: ""
+        )
+        aboutItem.target = NSApp
+
+        let hideItem = NSMenuItem(
+            title: "Ocultar Spotlight Light",
+            action: #selector(NSApplication.hide(_:)),
+            keyEquivalent: "h"
+        )
+        hideItem.keyEquivalentModifierMask = [.command]
+        hideItem.target = NSApp
+
+        let quitItem = NSMenuItem(
+            title: "Salir de Spotlight Light",
+            action: #selector(NSApplication.terminate(_:)),
+            keyEquivalent: ""
+        )
+        quitItem.target = NSApp
+
+        appMenu.addItem(aboutItem)
+        appMenu.addItem(.separator())
+        appMenu.addItem(hideItem)
+        appMenu.addItem(.separator())
+        appMenu.addItem(quitItem)
+
+        appMenuItem.submenu = appMenu
+        mainMenu.addItem(appMenuItem)
+        NSApp.mainMenu = mainMenu
+    }
+
+    private func registerAppsGridHotKey() {
+        guard appsGridHotKey == nil else { return }
+        let hotKey = HotKey(
+            keyCode: UInt32(kVK_F18),
+            modifiers: 0,
+            id: Self.appsGridHotKeyID
+        ) { [weak self] in
+            self?.openAppsGrid()
+        }
+        let status = hotKey.register()
+        if status == noErr {
+            self.appsGridHotKey = hotKey
+            logger.info("Atajo F18 registrado (abre Apps.app)")
+        } else {
+            logger.error("No se pudo registrar F18 (OSStatus \(status))")
+        }
+    }
+
+    private func unregisterAppsGridHotKey() {
+        guard let appsGridHotKey else { return }
+        appsGridHotKey.unregister()
+        self.appsGridHotKey = nil
+        logger.info("Atajo F18 desregistrado")
     }
 
     private func openApplication(at url: URL) {
@@ -165,80 +354,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         openApplication(at: appsURL)
-    }
-
-    // MARK: - Inicio al iniciar sesión (sección 10.4)
-
-    private func registerLoginItemIfEligible() {
-        let bundlePath = Bundle.main.bundleURL.standardizedFileURL.path
-        let service = SMAppService.mainApp
-        let initialStatus = Self.describeLoginItemStatus(service.status)
-
-        guard Self.isEligibleForLoginItem(bundlePath: bundlePath) else {
-            logger.info(
-                "Login item no registrado: la app no corre desde ~/Applications ni /Applications (ruta: \(bundlePath, privacy: .public), estado: \(initialStatus, privacy: .public))"
-            )
-            return
-        }
-
-        if service.status == .enabled {
-            logger.info("Login item ya registrado (estado: \(initialStatus, privacy: .public))")
-            return
-        }
-
-        do {
-            try service.register()
-            let updatedStatus = Self.describeLoginItemStatus(service.status)
-            logger.info("Login item registrado correctamente (estado: \(updatedStatus, privacy: .public))")
-        } catch {
-            let currentStatus = Self.describeLoginItemStatus(service.status)
-            logger.error(
-                "Error al registrar login item (estado: \(currentStatus, privacy: .public)): \(error.localizedDescription, privacy: .public)"
-            )
-        }
-    }
-
-    private func handleUnregisterLoginItem() {
-        let service = SMAppService.mainApp
-        let beforeStatus = Self.describeLoginItemStatus(service.status)
-        do {
-            try service.unregister()
-            let afterStatus = Self.describeLoginItemStatus(service.status)
-            logger.info(
-                "Login item desregistrado (--unregister-login-item): antes=\(beforeStatus, privacy: .public), después=\(afterStatus, privacy: .public)"
-            )
-        } catch {
-            let afterStatus = Self.describeLoginItemStatus(service.status)
-            logger.error(
-                "Error al desregistrar login item (--unregister-login-item, antes=\(beforeStatus, privacy: .public), después=\(afterStatus, privacy: .public)): \(error.localizedDescription, privacy: .public)"
-            )
-        }
-    }
-
-    private static func isEligibleForLoginItem(
-        bundlePath: String,
-        homeDirectory: String = NSHomeDirectory()
-    ) -> Bool {
-        guard bundlePath.lowercased().hasSuffix(".app") else { return false }
-        let userAppsPrefix = URL(fileURLWithPath: homeDirectory, isDirectory: true)
-            .appendingPathComponent("Applications")
-            .standardizedFileURL.path + "/"
-        return bundlePath.hasPrefix("/Applications/") || bundlePath.hasPrefix(userAppsPrefix)
-    }
-
-    private static func describeLoginItemStatus(_ status: SMAppService.Status) -> String {
-        switch status {
-        case .notRegistered:
-            return "notRegistered"
-        case .enabled:
-            return "enabled"
-        case .requiresApproval:
-            return "requiresApproval"
-        case .notFound:
-            return "notFound"
-        @unknown default:
-            return "unknown(\(status.rawValue))"
-        }
     }
 
     private func hasAnotherRunningInstance() -> Bool {

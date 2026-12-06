@@ -1,13 +1,29 @@
 import AppKit
 import os
+import ServiceManagement
 import SharedKit
+import UpdatesTool
 
 /// Ventana normal de Ajustes de Spotlight Light (sección 15 de docs/SPEC.md).
 /// Se crea una sola vez, se centra en la pantalla del mouse, aplica cambios al instante
 /// y se cierra con Esc, ⌘W o ⌘Q devolviendo el foco a la app anterior.
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
-    private static let windowWidth: CGFloat = 460
+    private static let windowWidth: CGFloat = 480
+    private static let accessibilityPreferencesURL = URL(
+        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+    )!
+    private static let appManagementPreferencesURL = URL(
+        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles"
+    )!
+    private static let relativeDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "es")
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        formatter.doesRelativeDateFormatting = true
+        return formatter
+    }()
     private static let retentionOptions: [(title: String, days: Int)] = [
         ("24 horas", 1),
         ("7 días", 7),
@@ -15,21 +31,173 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         ("3 meses", 90),
     ]
 
+    var onShowMenuBarIconChange: ((Bool) -> Void)?
+    var onSearchEnabledChange: ((Bool) -> Void)?
+    var onAppsGridEnabledChange: ((Bool) -> Void)?
+    var onWindowsEnabledChange: ((Bool) -> Void)?
     var onClipboardEnabledChange: ((Bool) -> Void)?
     var onRetentionDaysChange: ((Int) -> Void)?
     var onClearHistory: (() -> Void)?
+    var onUpdatesAutoCheckChange: ((Bool) -> Void)?
+    var onCheckForUpdates: (() -> Void)?
+    var onInstallUpdate: (() -> Void)?
+    var onRetryUpdate: (() -> Void)?
 
     private let settings: AppSettings
     private let logger = Logger(subsystem: logSubsystem, category: "app")
 
+    private var isWindowLoaded = false
+    private var currentUpdateState: UpdateState = .idle(lastChecked: nil)
+    private var currentReleaseNotesURL: URL?
+
     private lazy var settingsWindow: SettingsWindow = buildWindow()
-    private let enabledCheckbox = NSButton(
-        checkboxWithTitle: "Guardar el historial del portapapeles",
-        target: nil,
-        action: nil
+
+    private lazy var launchAtLoginSwitch = SettingsLayout.makeSmallSwitch(
+        target: self,
+        action: #selector(handleLaunchAtLoginToggle)
+    )
+    private var launchAtLoginDescriptionLabel: NSTextField?
+    private lazy var openLoginItemsButton: NSButton = {
+        let button = NSButton(
+            title: "Abrir Ítems de inicio…",
+            target: self,
+            action: #selector(handleOpenLoginItemsClick)
+        )
+        button.bezelStyle = .rounded
+        button.controlSize = .small
+        button.isHidden = true
+        return button
+    }()
+
+    private lazy var showMenuBarIconSwitch = SettingsLayout.makeSmallSwitch(
+        target: self,
+        action: #selector(handleShowMenuBarIconToggle)
+    )
+
+    private lazy var accessibilityGrantedView: NSStackView = {
+        let iconView = NSImageView()
+        iconView.translatesAutoresizingMaskIntoConstraints = false
+        if let symbol = NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: nil) {
+            let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)
+            iconView.image = symbol.withSymbolConfiguration(config)
+        }
+        iconView.contentTintColor = .systemGreen
+        iconView.setContentHuggingPriority(.required, for: .horizontal)
+        iconView.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        let label = NSTextField(labelWithString: "Concedido")
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.font = NSFont.systemFont(ofSize: 13, weight: .regular)
+        label.textColor = .secondaryLabelColor
+        label.setContentHuggingPriority(.required, for: .horizontal)
+        label.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        let stack = NSStackView(views: [iconView, label])
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        stack.spacing = 5
+        stack.setContentHuggingPriority(.required, for: .horizontal)
+        stack.setContentCompressionResistancePriority(.required, for: .horizontal)
+        return stack
+    }()
+
+    private lazy var openAccessibilityButton: NSButton = {
+        let button = NSButton(
+            title: "Abrir Configuración…",
+            target: self,
+            action: #selector(handleOpenAccessibilityClick)
+        )
+        button.bezelStyle = .rounded
+        button.setContentHuggingPriority(.required, for: .horizontal)
+        button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        return button
+    }()
+
+    private lazy var accessibilityControlStack: NSStackView = {
+        let stack = NSStackView(views: [accessibilityGrantedView, openAccessibilityButton])
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        stack.spacing = 0
+        stack.detachesHiddenViews = true
+        stack.setContentHuggingPriority(.required, for: .horizontal)
+        stack.setContentCompressionResistancePriority(.required, for: .horizontal)
+        return stack
+    }()
+
+    private lazy var searchEnabledSwitch = SettingsLayout.makeSmallSwitch(
+        target: self,
+        action: #selector(handleSearchEnabledToggle)
+    )
+    private lazy var appsGridEnabledSwitch = SettingsLayout.makeSmallSwitch(
+        target: self,
+        action: #selector(handleAppsGridEnabledToggle)
+    )
+    private lazy var windowsEnabledSwitch = SettingsLayout.makeSmallSwitch(
+        target: self,
+        action: #selector(handleWindowsEnabledToggle)
+    )
+    private lazy var clipboardEnabledSwitch = SettingsLayout.makeSmallSwitch(
+        target: self,
+        action: #selector(handleClipboardEnabledToggle)
     )
     private let retentionPopup = NSPopUpButton(frame: .zero, pullsDown: false)
-    private let clearButton = NSButton(title: "Borrar historial…", target: nil, action: nil)
+    private lazy var clearButton: NSButton = {
+        let button = NSButton(
+            title: "Borrar…",
+            target: self,
+            action: #selector(handleClearHistoryClick)
+        )
+        button.bezelStyle = .rounded
+        return button
+    }()
+    private lazy var updatesAutoCheckSwitch = SettingsLayout.makeSmallSwitch(
+        target: self,
+        action: #selector(handleUpdatesAutoCheckToggle)
+    )
+    private var updateStatusDescriptionLabel: NSTextField?
+    private lazy var updateActionButton: NSButton = {
+        let button = NSButton(
+            title: "Buscar ahora",
+            target: self,
+            action: #selector(handleUpdateActionClick)
+        )
+        button.bezelStyle = .rounded
+        return button
+    }()
+    private lazy var releaseNotesButton: NSButton = {
+        let button = NSButton(
+            title: "Ver novedades…",
+            target: self,
+            action: #selector(handleReleaseNotesClick)
+        )
+        button.bezelStyle = .rounded
+        button.controlSize = .small
+        button.isHidden = true
+        return button
+    }()
+    private lazy var openAppManagementButton: NSButton = {
+        let button = NSButton(
+            title: "Abrir Gestión de apps…",
+            target: self,
+            action: #selector(handleOpenAppManagementClick)
+        )
+        button.bezelStyle = .rounded
+        button.controlSize = .small
+        button.isHidden = true
+        return button
+    }()
+    private lazy var updateExtraButtonsStack: NSStackView = {
+        let stack = NSStackView(views: [releaseNotesButton, openAppManagementButton])
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.orientation = .horizontal
+        stack.alignment = .leading
+        stack.spacing = 6
+        stack.detachesHiddenViews = true
+        stack.isHidden = true
+        return stack
+    }()
 
     init(settings: AppSettings) {
         self.settings = settings
@@ -40,22 +208,103 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     func show() {
         let window = settingsWindow
         syncControlsFromSettings()
+        resizeWindowToFitContent(window)
         if !window.isVisible {
             centerOnMouseScreen(window)
+        }
+        let wasRegular = (NSApp.activationPolicy() == .regular)
+        NSApp.setActivationPolicy(.regular)
+        if !wasRegular {
+            logger.info("Ajustes abiertos: app visible en el Dock")
         }
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
     }
 
-    public func windowWillClose(_ notification: Notification) {
-        // Devuelve el foco a la app anterior al cerrar Ajustes (sección 15.2).
-        NSApp.hide(nil)
+    func applyUpdateState(_ state: UpdateState) {
+        currentUpdateState = state
+        guard isWindowLoaded else { return }
+        refreshUpdateStateUI()
+        resizeWindowToFitContent(settingsWindow)
     }
 
-    // MARK: - Acciones
+    func windowDidBecomeKey(_ notification: Notification) {
+        refreshSystemStates()
+        refreshUpdateStateUI()
+        resizeWindowToFitContent(settingsWindow)
+    }
 
-    @objc private func handleEnabledToggle() {
-        let enabled = (enabledCheckbox.state == .on)
+    func windowWillClose(_ notification: Notification) {
+        // Devuelve el foco a la app anterior al cerrar Ajustes (sección 15.2).
+        NSApp.hide(nil)
+        let wasAccessory = (NSApp.activationPolicy() == .accessory)
+        NSApp.setActivationPolicy(.accessory)
+        if !wasAccessory {
+            logger.info("Ajustes cerrados: app fuera del Dock")
+        }
+    }
+
+    @objc private func handleLaunchAtLoginToggle() {
+        let desired = (launchAtLoginSwitch.state == .on)
+        settings.launchAtLogin = desired
+        do {
+            if desired {
+                try LoginItem.register()
+            } else {
+                try LoginItem.unregister()
+            }
+            let updatedStatus = LoginItem.describe(LoginItem.status)
+            logger.info(
+                "Ajustes: abrir al iniciar sesión \(desired ? "activado" : "apagado", privacy: .public) (estado SMAppService: \(updatedStatus, privacy: .public))"
+            )
+        } catch {
+            let currentStatus = LoginItem.describe(LoginItem.status)
+            logger.error(
+                "Ajustes: error al cambiar abrir al iniciar sesión a \(desired ? "activado" : "apagado", privacy: .public) (estado SMAppService: \(currentStatus, privacy: .public)): \(error.localizedDescription, privacy: .public)"
+            )
+        }
+        refreshLoginItemState()
+        resizeWindowToFitContent(settingsWindow)
+    }
+
+    @objc private func handleOpenLoginItemsClick() {
+        LoginItem.openSystemSettings()
+    }
+
+    @objc private func handleShowMenuBarIconToggle() {
+        let visible = (showMenuBarIconSwitch.state == .on)
+        settings.showMenuBarIcon = visible
+        logger.info("Ajustes: ícono de la barra de menús \(visible ? "visible" : "oculto", privacy: .public)")
+        onShowMenuBarIconChange?(visible)
+    }
+
+    @objc private func handleOpenAccessibilityClick() {
+        NSWorkspace.shared.open(Self.accessibilityPreferencesURL)
+    }
+
+    @objc private func handleSearchEnabledToggle() {
+        let enabled = (searchEnabledSwitch.state == .on)
+        settings.searchEnabled = enabled
+        logger.info("Ajustes: búsqueda con ⌘Space \(enabled ? "activada" : "apagada", privacy: .public)")
+        onSearchEnabledChange?(enabled)
+    }
+
+    @objc private func handleAppsGridEnabledToggle() {
+        let enabled = (appsGridEnabledSwitch.state == .on)
+        settings.appsGridEnabled = enabled
+        logger.info("Ajustes: abrir Apps con fn+F4 \(enabled ? "activado" : "apagado", privacy: .public)")
+        onAppsGridEnabledChange?(enabled)
+    }
+
+    @objc private func handleWindowsEnabledToggle() {
+        let enabled = (windowsEnabledSwitch.state == .on)
+        settings.windowsEnabled = enabled
+        logger.info("Ajustes: ordenar ventanas \(enabled ? "activado" : "apagado", privacy: .public)")
+        onWindowsEnabledChange?(enabled)
+    }
+
+    @objc private func handleClipboardEnabledToggle() {
+        let enabled = (clipboardEnabledSwitch.state == .on)
         settings.clipboardEnabled = enabled
         retentionPopup.isEnabled = enabled
         logger.info("Ajustes: historial del portapapeles \(enabled ? "activado" : "apagado", privacy: .public)")
@@ -88,11 +337,39 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    // MARK: - Construcción de ventana y diseño
+    @objc private func handleUpdatesAutoCheckToggle() {
+        let enabled = (updatesAutoCheckSwitch.state == .on)
+        settings.updatesAutoCheck = enabled
+        logger.info("Ajustes: buscar actualizaciones automáticamente \(enabled ? "activado" : "apagado", privacy: .public)")
+        onUpdatesAutoCheckChange?(enabled)
+    }
+
+    @objc private func handleUpdateActionClick() {
+        switch currentUpdateState {
+        case .idle, .upToDate, .justInstalled:
+            onCheckForUpdates?()
+        case .available:
+            onInstallUpdate?()
+        case .error:
+            onRetryUpdate?()
+        case .checking, .installing:
+            break
+        }
+    }
+
+    @objc private func handleReleaseNotesClick() {
+        guard let url = currentReleaseNotesURL else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    @objc private func handleOpenAppManagementClick() {
+        NSWorkspace.shared.open(Self.appManagementPreferencesURL)
+    }
 
     private func buildWindow() -> SettingsWindow {
+        isWindowLoaded = true
         let window = SettingsWindow(
-            contentRect: NSRect(x: 0, y: 0, width: Self.windowWidth, height: 220),
+            contentRect: NSRect(x: 0, y: 0, width: Self.windowWidth, height: 500),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -103,8 +380,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
         let contentView = buildContentView()
         window.contentView = contentView
+        syncControlsFromSettings()
         contentView.layoutSubtreeIfNeeded()
-        let fittingHeight = max(180, ceil(contentView.fittingSize.height))
+        contentView.layoutSubtreeIfNeeded()
+        let fittingHeight = ceil(contentView.fittingSize.height)
         window.setContentSize(NSSize(width: Self.windowWidth, height: fittingHeight))
 
         return window
@@ -113,28 +392,6 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private func buildContentView() -> NSView {
         let container = NSView()
         container.translatesAutoresizingMaskIntoConstraints = false
-
-        let sectionLabel = NSTextField(labelWithString: "Portapapeles")
-        sectionLabel.translatesAutoresizingMaskIntoConstraints = false
-        sectionLabel.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
-        sectionLabel.textColor = .labelColor
-
-        enabledCheckbox.translatesAutoresizingMaskIntoConstraints = false
-        enabledCheckbox.target = self
-        enabledCheckbox.action = #selector(handleEnabledToggle)
-
-        let captionLabel = NSTextField(
-            wrappingLabelWithString: "Ábrelo con ⌘⇧V. Mientras esté activo, ⌘⇧V no llega a las demás apps. No se guarda lo que las apps de contraseñas marcan como privado."
-        )
-        captionLabel.translatesAutoresizingMaskIntoConstraints = false
-        captionLabel.font = NSFont.systemFont(ofSize: 11, weight: .regular)
-        captionLabel.textColor = .secondaryLabelColor
-        captionLabel.preferredMaxLayoutWidth = Self.windowWidth - 40 - 18
-
-        let retentionLabel = NSTextField(labelWithString: "Conservar durante:")
-        retentionLabel.translatesAutoresizingMaskIntoConstraints = false
-        retentionLabel.font = NSFont.systemFont(ofSize: 13, weight: .regular)
-        retentionLabel.textColor = .labelColor
 
         retentionPopup.translatesAutoresizingMaskIntoConstraints = false
         retentionPopup.removeAllItems()
@@ -145,57 +402,269 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         retentionPopup.target = self
         retentionPopup.action = #selector(handleRetentionChange)
 
-        clearButton.translatesAutoresizingMaskIntoConstraints = false
-        clearButton.bezelStyle = .rounded
-        clearButton.target = self
-        clearButton.action = #selector(handleClearHistoryClick)
+        let loginRow = SettingsLayout.makeRow(
+            title: "Abrir al iniciar sesión",
+            description: "Spotlight Light arranca sola al encender el Mac, sin abrir ninguna ventana.",
+            control: launchAtLoginSwitch,
+            extraLeftView: openLoginItemsButton
+        )
+        launchAtLoginDescriptionLabel = loginRow.descriptionLabel
 
-        container.addSubview(sectionLabel)
-        container.addSubview(enabledCheckbox)
-        container.addSubview(captionLabel)
-        container.addSubview(retentionLabel)
-        container.addSubview(retentionPopup)
-        container.addSubview(clearButton)
+        let menuBarRow = SettingsLayout.makeRow(
+            title: "Mostrar en la barra de menús",
+            description: "Si lo ocultas, abre Spotlight Light otra vez para volver a estos Ajustes.",
+            control: showMenuBarIconSwitch
+        )
+
+        let accessibilityRow = SettingsLayout.makeRow(
+            title: "Permiso de Accesibilidad",
+            description: "Lo usan Ventanas y el pegado directo del portapapeles.",
+            control: accessibilityControlStack
+        )
+
+        let generalSection = SettingsLayout.makeSection(
+            title: "General",
+            rows: [loginRow.container, menuBarRow.container, accessibilityRow.container]
+        )
+
+        let searchRow = SettingsLayout.makeRow(
+            title: "Buscar con ⌘Space",
+            description: "Abre el panel para buscar apps y archivos.",
+            control: searchEnabledSwitch
+        )
+
+        let appsGridRow = SettingsLayout.makeRow(
+            title: "Abrir Apps con fn+F4",
+            description: "Abre la cuadrícula de apps de macOS (Apps.app).",
+            control: appsGridEnabledSwitch
+        )
+
+        let searchSection = SettingsLayout.makeSection(
+            title: "Búsqueda",
+            rows: [searchRow.container, appsGridRow.container]
+        )
+
+        let windowsRow = SettingsLayout.makeRow(
+            title: "Ordenar ventanas",
+            description: "⌃⌥ + flechas para mitades y cuartos, ⌃⌥↩ para maximizar y arrastrar a los bordes de la pantalla.",
+            control: windowsEnabledSwitch
+        )
+
+        let windowsSection = SettingsLayout.makeSection(
+            title: "Ventanas",
+            rows: [windowsRow.container]
+        )
+
+        let clipboardEnabledRow = SettingsLayout.makeRow(
+            title: "Guardar el historial del portapapeles",
+            description: "Ábrelo con ⌘⇧V. Mientras esté activo, ⌘⇧V no llega a las demás apps. No se guarda lo que las apps de contraseñas marcan como privado.",
+            control: clipboardEnabledSwitch
+        )
+
+        let retentionRow = SettingsLayout.makeRow(
+            title: "Conservar durante",
+            control: retentionPopup
+        )
+
+        let clearRow = SettingsLayout.makeRow(
+            title: "Borrar el historial",
+            control: clearButton
+        )
+
+        let clipboardSection = SettingsLayout.makeSection(
+            title: "Portapapeles",
+            rows: [clipboardEnabledRow.container, retentionRow.container, clearRow.container]
+        )
+
+        let autoCheckRow = SettingsLayout.makeRow(
+            title: "Buscar actualizaciones automáticamente",
+            description: "Revisa una vez al día si hay una versión nueva en GitHub. Nunca instala sin preguntarte.",
+            control: updatesAutoCheckSwitch
+        )
+
+        let versionRow = SettingsLayout.makeRow(
+            title: Self.versionRowTitle(),
+            description: "Todavía no se buscaron actualizaciones.",
+            control: updateActionButton,
+            extraLeftView: updateExtraButtonsStack
+        )
+        updateStatusDescriptionLabel = versionRow.descriptionLabel
+
+        let updatesSection = SettingsLayout.makeSection(
+            title: "Actualizaciones",
+            rows: [autoCheckRow.container, versionRow.container]
+        )
+
+        let sectionsStack = NSStackView(views: [
+            generalSection,
+            searchSection,
+            windowsSection,
+            clipboardSection,
+            updatesSection,
+        ])
+        sectionsStack.translatesAutoresizingMaskIntoConstraints = false
+        sectionsStack.orientation = .vertical
+        sectionsStack.alignment = .leading
+        sectionsStack.spacing = 18
+
+        for section in [generalSection, searchSection, windowsSection, clipboardSection, updatesSection] {
+            NSLayoutConstraint.activate([
+                section.widthAnchor.constraint(equalTo: sectionsStack.widthAnchor),
+            ])
+        }
+
+        let footerLabel = NSTextField(labelWithString: Self.versionFooterText())
+        footerLabel.translatesAutoresizingMaskIntoConstraints = false
+        footerLabel.font = NSFont.systemFont(ofSize: 11, weight: .regular)
+        footerLabel.textColor = .tertiaryLabelColor
+        footerLabel.alignment = .center
+
+        container.addSubview(sectionsStack)
+        container.addSubview(footerLabel)
 
         NSLayoutConstraint.activate([
             container.widthAnchor.constraint(equalToConstant: Self.windowWidth),
 
-            sectionLabel.topAnchor.constraint(equalTo: container.topAnchor, constant: 20),
-            sectionLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
-            sectionLabel.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor, constant: -20),
+            sectionsStack.topAnchor.constraint(equalTo: container.topAnchor, constant: 20),
+            sectionsStack.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
+            sectionsStack.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -20),
 
-            enabledCheckbox.topAnchor.constraint(equalTo: sectionLabel.bottomAnchor, constant: 12),
-            enabledCheckbox.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
-            enabledCheckbox.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor, constant: -20),
-
-            captionLabel.topAnchor.constraint(equalTo: enabledCheckbox.bottomAnchor, constant: 6),
-            captionLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 38),
-            captionLabel.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -20),
-
-            retentionLabel.topAnchor.constraint(equalTo: captionLabel.bottomAnchor, constant: 16),
-            retentionLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
-
-            retentionPopup.centerYAnchor.constraint(equalTo: retentionLabel.centerYAnchor),
-            retentionPopup.leadingAnchor.constraint(equalTo: retentionLabel.trailingAnchor, constant: 10),
-            retentionPopup.widthAnchor.constraint(greaterThanOrEqualToConstant: 130),
-
-            clearButton.topAnchor.constraint(equalTo: retentionLabel.bottomAnchor, constant: 18),
-            clearButton.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
-            clearButton.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -20),
+            footerLabel.topAnchor.constraint(equalTo: sectionsStack.bottomAnchor, constant: 16),
+            footerLabel.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            footerLabel.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -20),
         ])
 
         return container
     }
 
     private func syncControlsFromSettings() {
-        let enabled = settings.clipboardEnabled
-        enabledCheckbox.state = enabled ? .on : .off
-        retentionPopup.isEnabled = enabled
+        showMenuBarIconSwitch.state = settings.showMenuBarIcon ? .on : .off
+        searchEnabledSwitch.state = settings.searchEnabled ? .on : .off
+        appsGridEnabledSwitch.state = settings.appsGridEnabled ? .on : .off
+        windowsEnabledSwitch.state = settings.windowsEnabled ? .on : .off
+
+        let clipboardEnabled = settings.clipboardEnabled
+        clipboardEnabledSwitch.state = clipboardEnabled ? .on : .off
+        retentionPopup.isEnabled = clipboardEnabled
         let days = settings.clipboardRetentionDays
         if !retentionPopup.selectItem(withTag: days) {
             retentionPopup.selectItem(withTag: AppSettings.defaultClipboardRetentionDays)
         }
         clearButton.isEnabled = true
+        updatesAutoCheckSwitch.state = settings.updatesAutoCheck ? .on : .off
+
+        refreshSystemStates()
+        refreshUpdateStateUI()
+    }
+
+    private func refreshSystemStates() {
+        refreshLoginItemState()
+        refreshAccessibilityState()
+    }
+
+    private func refreshLoginItemState() {
+        guard LoginItem.isEligible() else {
+            launchAtLoginSwitch.isEnabled = false
+            launchAtLoginSwitch.state = .off
+            launchAtLoginDescriptionLabel?.stringValue = "Disponible con la app instalada en Aplicaciones (./scripts/install.sh)."
+            openLoginItemsButton.isHidden = true
+            return
+        }
+
+        let status = LoginItem.status
+        launchAtLoginSwitch.isEnabled = true
+        switch status {
+        case .requiresApproval:
+            launchAtLoginSwitch.state = .on
+            launchAtLoginDescriptionLabel?.stringValue = "Falta aprobarla en Configuración del Sistema → General → Ítems de inicio."
+            openLoginItemsButton.isHidden = false
+        case .enabled:
+            launchAtLoginSwitch.state = .on
+            launchAtLoginDescriptionLabel?.stringValue = "Spotlight Light arranca sola al encender el Mac, sin abrir ninguna ventana."
+            openLoginItemsButton.isHidden = true
+        default:
+            launchAtLoginSwitch.state = .off
+            launchAtLoginDescriptionLabel?.stringValue = "Spotlight Light arranca sola al encender el Mac, sin abrir ninguna ventana."
+            openLoginItemsButton.isHidden = true
+        }
+    }
+
+    private func refreshAccessibilityState() {
+        let trusted = AccessibilityPermission.isTrusted
+        accessibilityGrantedView.isHidden = !trusted
+        openAccessibilityButton.isHidden = trusted
+    }
+
+    private func refreshUpdateStateUI() {
+        currentReleaseNotesURL = nil
+        releaseNotesButton.isHidden = true
+        openAppManagementButton.isHidden = true
+
+        switch currentUpdateState {
+        case .idle(let lastChecked):
+            if let lastChecked {
+                updateStatusDescriptionLabel?.stringValue = "Última revisión: \(Self.relativeDateFormatter.string(from: lastChecked))"
+            } else {
+                updateStatusDescriptionLabel?.stringValue = "Todavía no se buscaron actualizaciones."
+            }
+            updateActionButton.title = "Buscar ahora"
+            updateActionButton.isEnabled = true
+        case .checking:
+            updateStatusDescriptionLabel?.stringValue = "Buscando actualizaciones…"
+            updateActionButton.title = "Buscar ahora"
+            updateActionButton.isEnabled = false
+        case .upToDate:
+            updateStatusDescriptionLabel?.stringValue = "Estás al día."
+            updateActionButton.title = "Buscar ahora"
+            updateActionButton.isEnabled = true
+        case .available(let version, _, let notesURL):
+            updateStatusDescriptionLabel?.stringValue = "Hay una versión nueva: \(version)."
+            currentReleaseNotesURL = notesURL
+            releaseNotesButton.isHidden = (notesURL == nil)
+            updateActionButton.title = "Instalar y reiniciar"
+            updateActionButton.isEnabled = true
+        case .installing(let phase):
+            switch phase {
+            case .downloading:
+                updateStatusDescriptionLabel?.stringValue = "Descargando…"
+            case .verifying:
+                updateStatusDescriptionLabel?.stringValue = "Verificando…"
+            case .installing:
+                updateStatusDescriptionLabel?.stringValue = "Instalando…"
+            }
+            updateActionButton.title = "Instalar y reiniciar"
+            updateActionButton.isEnabled = false
+        case .error(let message, let needsAppManagementPermission):
+            updateStatusDescriptionLabel?.stringValue = message
+            openAppManagementButton.isHidden = !needsAppManagementPermission
+            updateActionButton.title = "Reintentar"
+            updateActionButton.isEnabled = true
+        case .justInstalled(let version):
+            updateStatusDescriptionLabel?.stringValue = "Se actualizó a la versión \(version)."
+            updateActionButton.title = "Buscar ahora"
+            updateActionButton.isEnabled = true
+        }
+
+        updateExtraButtonsStack.isHidden = releaseNotesButton.isHidden && openAppManagementButton.isHidden
+    }
+
+    private func resizeWindowToFitContent(_ window: NSWindow) {
+        guard let contentView = window.contentView else { return }
+        contentView.layoutSubtreeIfNeeded()
+        contentView.layoutSubtreeIfNeeded()
+        let targetHeight = ceil(contentView.fittingSize.height)
+        guard targetHeight > 0 else { return }
+        let currentHeight = window.contentLayoutRect.height
+        guard abs(targetHeight - currentHeight) > 0.5 else { return }
+        let oldFrame = window.frame
+        let newSize = window.frameRect(
+            forContentRect: NSRect(x: 0, y: 0, width: Self.windowWidth, height: targetHeight)
+        ).size
+        let newOriginY = oldFrame.maxY - newSize.height
+        window.setFrame(
+            NSRect(origin: NSPoint(x: oldFrame.origin.x, y: newOriginY), size: newSize),
+            display: true
+        )
     }
 
     private func centerOnMouseScreen(_ window: NSWindow) {
@@ -212,6 +681,22 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         let originX = round(visibleFrame.midX - size.width / 2)
         let originY = round(visibleFrame.midY - size.height / 2)
         window.setFrameOrigin(NSPoint(x: originX, y: originY))
+    }
+
+    private static func versionRowTitle() -> String {
+        if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+           !version.isEmpty {
+            return "Versión \(version)"
+        }
+        return "Versión"
+    }
+
+    private static func versionFooterText() -> String {
+        if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+           !version.isEmpty {
+            return "Spotlight Light \(version)"
+        }
+        return "Spotlight Light"
     }
 }
 

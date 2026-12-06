@@ -24,6 +24,7 @@ func check(_ condition: Bool, _ message: String) {
 runSearchChecks()
 runWindowsChecks()
 runClipboardChecks()
+runUpdatesChecks()
 
 print("\(CheckRunner.passed)/\(CheckRunner.total) OK")
 if CheckRunner.passed != CheckRunner.total {

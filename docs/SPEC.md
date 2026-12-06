@@ -12,8 +12,9 @@ Lanzador personal que reemplaza el buscador de Alfred: **⌘Space** abre un pane
 | Archivos | Índice de Spotlight vía la API C `MDQuery` (CoreServices). Sin indexador propio |
 | Apps | Catálogo en memoria escaneando las carpetas de apps (no Spotlight) |
 | Atajo | ⌘Space con Carbon `RegisterEventHotKey` (no pide permisos de Accesibilidad), registrado **sin** `kEventHotKeyExclusive`. En esta Mac el sistema tiene ⌘Space reservado aunque no haga nada: con el registro exclusivo da `-9878` y con el normal da `0`. Lo comprobamos con Alfred cerrado. |
-| App | `Spotlight Light.app`, bundle id `local.spotlight-light`, `LSUIElement = true` (sin Dock ni barra de menú) |
+| App | `Spotlight Light.app`, bundle id `local.spotlight-light`, `LSUIElement = true` (sin Dock ni menú de app, salvo mientras los Ajustes están abiertos: sección 15.2). Desde la fase 11 tiene un ícono en la barra de menús (sección 16) |
 | Destino | macOS 14+, arm64 |
+| Distribución | Código abierto (MIT) en `github.com/Dellingeer1/spotlight-light`. Cada versión es una release de GitHub con `Spotlight-Light-<versión>.zip`, firmado con el certificado estable (10.2). La app se actualiza sola desde ahí (sección 17) |
 
 ## 2. Estructura
 
@@ -47,6 +48,7 @@ Los nombres de archivo son orientativos; lo importante es la separación Core / 
 - `NSApplication` con `activationPolicy = .accessory`.
 - **Una sola instancia:** si ya hay otra corriendo con el mismo bundle id, la nueva termina de inmediato.
 - `applicationShouldHandleReopen` (abrir la app desde Finder, desde nuestro buscador o con `open "Spotlight Light.app"` cuando ya está abierta) → abre los **Ajustes** (sección 15). Hasta la fase 9 mostraba el panel de búsqueda. Es lo que hacen las apps de barra sin ícono, como Rectangle: abrirla otra vez es la forma de llegar a sus ajustes.
+- **Abrirla cuando no está corriendo** (desde la fase 11) también abre los Ajustes, salvo que arranque al iniciar sesión o con `--show` o `--show-clipboard` (sección 16.2). Así el usuario nunca necesita comandos: abre la app, ve sus Ajustes, cierra la ventana y la app sigue corriendo.
 - **Argumentos de lanzamiento:**
   - `--show`: muestra el panel al arrancar. En este modo, si el atajo no se puede registrar, solo se registra en el log (sin alerta), para poder probar la interfaz aunque Alfred tenga ⌘Space.
   - `--debug`: registra en el log los tiempos de cada etapa de búsqueda.
@@ -54,9 +56,10 @@ Los nombres de archivo son orientativos; lo importante es la separación Core / 
   - `--unregister-login-item`: quita la app del inicio de sesión y termina (ver 10.4).
   - `--settings`: abre los Ajustes al arrancar (sección 15).
   - `--show-clipboard` y `--clipboard-dir <ruta>`: del historial del portapapeles (`docs/CLIPBOARD.md`, sección 10.1).
+  - `--update-feed <url>` y `--install-update`: del actualizador, solo para pruebas (sección 17.7).
 - **Fallo al registrar ⌘Space** (sin `--show`): log de error + `NSAlert` en español ("⌘Space está ocupado por otra app, probablemente Alfred. Quítaselo en Alfred → Preferencias → General → Alfred Hotkey y vuelve a abrir Spotlight Light") y luego termina.
 - Logs con `os.Logger`, subsystem `local.spotlight-light`.
-- **⌘Q** con el panel abierto **solo oculta el panel**, igual que Esc (cambio de la fase 8). Antes cerraba la app entera, y el usuario se quedó sin ⌘Space ni fn+F4 por un ⌘Q accidental; ahora la app aloja varias herramientas (búsqueda y ventanas) y cerrarla por error deja todo sin funcionar. Para cerrarla de verdad: `osascript -e 'quit app id "local.spotlight-light"'` (el evento de salir de Apple llega a `NSApplication` aunque la app no tenga menú) o `./scripts/uninstall.sh`.
+- **⌘Q** con el panel abierto **solo oculta el panel**, igual que Esc (cambio de la fase 8). Antes cerraba la app entera, y el usuario se quedó sin ⌘Space ni fn+F4 por un ⌘Q accidental; ahora la app aloja varias herramientas (búsqueda y ventanas) y cerrarla por error deja todo sin funcionar. Para cerrarla de verdad: **"Salir de Spotlight Light"** en el menú del ícono de la barra de menús (sección 16.1), `osascript -e 'quit app id "local.spotlight-light"'` (el evento de salir de Apple llega a `NSApplication` aunque la app no tenga menú) o `./scripts/uninstall.sh`.
 - **Fallo al registrar el atajo de una herramienta:** nunca cierra la app. Si ⌘Space no se puede registrar, se muestra la alerta y la app sigue corriendo con las demás herramientas.
 
 ## 4. Panel
@@ -234,6 +237,8 @@ Con el mouse: clic selecciona, doble clic abre.
 8. **Arquitectura por herramientas:** sección 14 (reorganización sin cambios de comportamiento, salvo ⌘Q).
 9. **Herramienta de ventanas:** `docs/WINDOWS.md`.
 10. **Historial del portapapeles y Ajustes:** `docs/CLIPBOARD.md` y sección 15. Incluye mover a `SharedKit` lo común de los paneles (`docs/CLIPBOARD.md`, sección 8) y ⌘, en la búsqueda.
+11. **Barra de menús, arranque y Ajustes completos:** sección 16 y la sección 15 reescrita.
+12. **Actualizaciones y publicación:** sección 17. Con esto sale la versión 1.1.0, la primera pública y de código abierto.
 
 Estado: la fase 3 está hecha. Faltan tres correcciones del motor (fase 3.1): importar `filecache` de Alfred (6.1), las excepciones de la penalización por `Library` (6) y la política de carga de elementos conocidos (5.5).
 
@@ -252,6 +257,7 @@ Las fases 3 y 4 pueden hacerse en paralelo **solo si cada una toca únicamente s
 - Aparición del panel (del atajo al primer frame visible): menos de 50 ms.
 - Memoria en reposo: menos de 40 MB.
 - CPU en reposo: 0 %. Sin timers ni sondeos.
+  - El actualizador **no** usa timers: revisa al arrancar y al despertar el Mac, como mucho una vez al día (sección 17.3).
   - **Única excepción:** el historial del portapapeles consulta `NSPasteboard.changeCount` cada 0,5 s, porque macOS no avisa cuando cambia el portapapeles. El usuario lo aceptó si es eficiente: metas y medición en `docs/CLIPBOARD.md`, sección 9. Con el historial apagado en Ajustes, no hay timer.
 
 ## 10. Instalación y uso diario (fase 5)
@@ -274,6 +280,8 @@ Con la firma ad-hoc (`codesign --sign -`) cada compilación cambia la firma, y m
 5. Imprime qué firma usó y si quedó registrado para abrir al iniciar sesión.
 
 ### 10.4 Abrir al iniciar sesión
+> **Desde la fase 11 lo decide el ajuste "Abrir al iniciar sesión" (sección 16.3).** Por defecto sigue activado, así que sin tocar nada el comportamiento es el mismo.
+
 - `SMAppService.mainApp.register()` al arrancar, **solo si la app corre desde `~/Applications` o `/Applications`**, nunca desde `build/`. Si ya está registrada, no hace nada. Registrar en el log el estado (`SMAppService.mainApp.status`).
 - Argumento `--unregister-login-item`: llama a `unregister()`, registra el resultado y termina sin mostrar nada.
 
@@ -368,7 +376,8 @@ Sources/
   App/                          target ejecutable "SpotlightLight": main.swift y AppDelegate.
                                 Ciclo de vida, instancia única, argumentos, login item, tecla F18 → Apps.app.
                                 Crea las herramientas y les llama start()/stop(). Nada de lógica de herramientas.
-                                Ventana de Ajustes y sus valores guardados (sección 15).
+                                Ventana de Ajustes y sus valores guardados (sección 15), ícono de la barra
+                                de menús y apertura al iniciar sesión (sección 16).
   Shared/                       target "SharedKit" (AppKit/Carbon): HotKey, permiso de Accesibilidad, la
                                 constante del subsystem de logs y, desde la fase 10, FloatingPanel, las
                                 vistas de superficie y PanelStyle. Lo que usan dos o más herramientas.
@@ -386,13 +395,16 @@ Sources/
       ClipboardCore/            target "ClipboardCore" (sin AppKit): historial, política, formato y disco
                                 (ver docs/CLIPBOARD.md)
       ClipboardTool/            target "ClipboardTool" (AppKit): vigilancia, ⌘⇧V, panel y pegar
+    Updates/
+      UpdatesCore/              target "UpdatesCore" (sin AppKit): versiones, release de GitHub y cuándo revisar
+      UpdatesTool/              target "UpdatesTool": revisar, descargar, verificar firma, reemplazar y reiniciar
   CoreChecks/                   ejecutable de pruebas: main.swift (runner y resumen), SearchChecks.swift,
-                                WindowsChecks.swift y ClipboardChecks.swift. Depende solo de los targets *Core
+                                WindowsChecks.swift, ClipboardChecks.swift y UpdatesChecks.swift. Depende solo de los targets *Core
 ```
 - **Reglas de dependencia:** `App` → `*Tool` → `*Core` y `SharedKit`. Una herramienta **nunca** importa otra herramienta. Los `*Core` no importan AppKit ni `SharedKit`. `CoreChecks` solo depende de los `*Core`.
 - **Contrato de una herramienta:** una clase `@MainActor` con `start()` (registra sus atajos y monitores) y `stop()` (los quita), creada por `AppDelegate`. Con tres herramientas sigue sin hacer falta un protocolo común: `AppDelegate` las llama una por una.
 - **Ids de atajos de Carbon** (para que no choquen): App 1–9 (F18 = 2), Search 10–19 (⌘Space = 10), Windows 20–39, Clipboard 40–49 (⌘⇧V = 40).
-- **Logs:** subsystem `local.spotlight-light` y una categoría por herramienta (`app`, `search`, `windows` y `clipboard`). Los Ajustes registran en `app`.
+- **Logs:** subsystem `local.spotlight-light` y una categoría por herramienta (`app`, `search`, `windows`, `clipboard` y `updates`). Los Ajustes registran en `app`.
 - **Documentación:** `docs/SPEC.md` sigue siendo la spec general y la de la búsqueda (secciones 1–14). Cada herramienta nueva tiene su propio documento: `docs/WINDOWS.md` y `docs/CLIPBOARD.md`.
 - **Para agregar una herramienta** (por ejemplo, el limpiador): `Sources/Tools/Cleaner/CleanerCore` + `CleanerTool`, sus targets en `Package.swift`, su documento `docs/CLEANER.md`, sus checks en `CoreChecks/CleanerChecks.swift` y una línea en `AppDelegate` para crearla y arrancarla.
 
@@ -401,32 +413,232 @@ Sources/
 - `AppDelegate` pierde todo lo de búsqueda (panel, bindings, abrir, Finder, copiar y monitor de clics), que pasa a `SearchTool`. `--show` y `--query` se le pasan a `SearchTool`.
 - Lo que hoy es `public` en `SpotlightLightCore` sigue siendo `public` en `SearchCore`. Los tipos de la interfaz que use `App` (`SearchTool`) pasan a ser `public`.
 
-## 15. Ajustes (fase 10)
+## 15. Ajustes (fases 10 y 11)
 
-La app no tiene Dock ni barra de menú, pero necesita un lugar para sus opciones, como todas. Hoy solo hay opciones del historial del portapapeles; las de otras herramientas se agregan como secciones nuevas de la misma ventana cuando hagan falta, no antes.
+La app no tiene Dock ni menú de app, pero necesita un lugar para sus opciones, como todas. En la fase 10 solo había opciones del historial del portapapeles. En la fase 11 la ventana pasa a reunir **todas** las opciones: lo general (inicio de sesión, ícono de la barra de menús y permiso de Accesibilidad) y un interruptor por herramienta. Las opciones nuevas se agregan como filas o secciones de la misma ventana cuando hagan falta, no antes.
 
 ### 15.1 Cómo se abre
+- **Abriendo la app**, esté corriendo o no (Finder, Aplicaciones, nuestro buscador u `open`): ver secciones 3 y 16.2.
+- **"Ajustes…"** en el menú del ícono de la barra de menús (sección 16.1).
 - **⌘,** con el panel de búsqueda o el del portapapeles abierto (oculta el panel). `SearchTool` y `ClipboardTool` exponen `onOpenSettings`, y `AppDelegate` lo conecta.
-- **Abriendo la app cuando ya está abierta** (Finder, nuestro buscador u `open`): ver sección 3.
-- `--settings` al arrancar.
+- `--settings` al arrancar (se conserva, aunque abrir la app ya muestra los Ajustes).
 
 ### 15.2 Ventana
-- `NSWindow` normal (no el estilo de los paneles): con título "Ajustes de Spotlight Light", se puede cerrar pero no redimensionar, sigue la apariencia del sistema y mide **460 pt** de ancho. Se centra en la pantalla del mouse. Se crea una sola vez (`isReleasedWhenClosed = false`) y se reutiliza.
+- `NSWindow` normal (no el estilo de los paneles): con título "Ajustes de Spotlight Light", se puede cerrar pero no redimensionar, sigue la apariencia del sistema y mide **480 pt** de ancho; el alto sale del contenido. Se centra en la pantalla del mouse. Se crea una sola vez (`isReleasedWhenClosed = false`) y se reutiliza.
 - Al abrirse: `NSApp.activate()` y `makeKeyAndOrderFront`. **Esc, ⌘W y ⌘Q la cierran** (la app no tiene menú, así que la ventana maneja esas teclas). Al cerrarse, `NSApp.hide(nil)` devuelve el foco a la app anterior.
+- **App normal mientras los Ajustes están abiertos** (corrección de la fase 11, encontrada por el usuario): con `activationPolicy = .accessory`, si el usuario deja los Ajustes abiertos, cambia de app y luego elige la ventana en Mission Control, la ventana aparece un segundo y queda tapada otra vez, porque macOS no deja quedar al frente a una app accesorio. Tampoco se puede volver a ella con ⌘Tab. Por eso, como hacen las apps de barra de menús (y las Preferencias de Alfred):
+  - en `show()`, **antes** de `NSApp.activate()`: `NSApp.setActivationPolicy(.regular)`. Mientras la ventana esté abierta, la app aparece en el Dock (con su ícono) y en ⌘Tab, y Mission Control la trata como cualquier app;
+  - al cerrarse (`windowWillClose`): `NSApp.hide(nil)` (devuelve el foco a la app anterior) y después `NSApp.setActivationPolicy(.accessory)`, y la app sale del Dock;
+  - cada cambio de política se registra en el log (categoría `app`): "Ajustes abiertos: app visible en el Dock" y "Ajustes cerrados: app fuera del Dock";
+  - **menú principal mínimo**, porque con `.regular` macOS muestra la barra de menús de la app: un solo menú "Spotlight Light" con "Acerca de Spotlight Light" (`orderFrontStandardAboutPanel`), un separador, "Ocultar Spotlight Light" (⌘H, `NSApp.hide`), un separador y "Salir de Spotlight Light" **sin atajo de teclado**. No lleva ⌘Q: según la sección 3, ⌘Q en los Ajustes solo cierra la ventana, y un ⌘Q en el menú principal le ganaría a la ventana. Se crea una sola vez en `AppDelegate` y se asigna a `NSApp.mainMenu`; con `.accessory` no se ve;
+  - si la ventana se oculta con ⌘H y el usuario hace clic en el ícono del Dock, `applicationShouldHandleReopen` la vuelve a mostrar, como ya hace.
+- **Cerrarla (botón rojo, Esc, ⌘W o ⌘Q) solo cierra la ventana: la app y sus herramientas siguen corriendo.** La única forma de salir desde la interfaz es "Salir de Spotlight Light" en el menú de la barra (sección 16.1).
 - Los cambios se aplican **al instante**, sin botón de guardar, como en Configuración del Sistema.
+- Cada vez que la ventana se abre o vuelve a ser la ventana activa (`windowDidBecomeKey`), relee el estado real de lo que no depende de la app: el inicio de sesión (`SMAppService.mainApp.status`) y el permiso de Accesibilidad (`AXIsProcessTrusted`). Así refleja lo que el usuario cambió en Configuración del Sistema sin reabrir nada.
 
-### 15.3 Contenido
-**Portapapeles** (título de sección, 13 pt semibold):
-- Casilla **"Guardar el historial del portapapeles"**, activada por defecto. Debajo, en 11 pt `secondaryLabelColor`: "Ábrelo con ⌘⇧V. Mientras esté activo, ⌘⇧V no llega a las demás apps. No se guarda lo que las apps de contraseñas marcan como privado."
-  - Activarla: `clipboardTool.start()`. Apagarla: `clipboardTool.stop()`. El historial guardado se conserva.
-- **"Conservar durante:"** menú con 24 horas, 7 días, 1 mes (por defecto) y 3 meses. Desactivado (gris) mientras la casilla esté apagada. Al cambiarlo se recorta el historial al instante.
-- Botón **"Borrar historial…"**, siempre activo (también con el historial apagado, porque lo guardado sigue en disco). Pide confirmación con una hoja: "¿Borrar todo el historial del portapapeles?", "Se borran todos los textos, imágenes y archivos guardados. No se puede deshacer.", con los botones "Borrar" (destructivo) y "Cancelar". Llama a `clipboardTool.clearHistory()`, que borra el JSON y las imágenes aunque la herramienta esté detenida.
+### 15.3 Diseño
+Estilo de **Configuración del Sistema** de macOS, hecho con AppKit:
+- Márgenes de 20 pt. Cada sección tiene un **título** (13 pt semibold, `labelColor`) y debajo un **grupo**: caja con esquinas redondeadas de 10 pt, fondo `NSColor.quaternarySystemFill` (o equivalente que se vea bien en claro y oscuro) y borde de 0,5 pt `separatorColor`. Entre título y grupo, 6 pt; entre un grupo y la siguiente sección, 18 pt.
+- Dentro del grupo, **filas** separadas por una línea fina (`separatorColor`) con sangría de 12 pt a los lados. Cada fila: a la izquierda el **título** (13 pt `labelColor`) y, si tiene, la **descripción** debajo (11 pt `secondaryLabelColor`, varias líneas si hace falta); a la derecha el **control**, centrado en vertical. Relleno vertical de 8 pt en filas de una línea y 10 pt en filas con descripción.
+- Encendido y apagado con **`NSSwitch`** (`controlSize = .small`), no con casillas.
+- Al pie, centrado: "Spotlight Light 1.0.0" (11 pt `tertiaryLabelColor`), con la versión leída de `CFBundleShortVersionString` (si no hay bundle, solo "Spotlight Light").
+- Todo el código de vistas de la ventana vive en `Sources/App/` (no hay otra ventana así en la app). Una función auxiliar para armar filas y grupos está bien; no hace falta una jerarquía de clases.
 
-### 15.4 Valores guardados
+### 15.4 Contenido
+
+**General**
+1. **"Abrir al iniciar sesión"** — `NSSwitch`. Descripción: "Spotlight Light arranca sola al encender el Mac, sin abrir ninguna ventana." Comportamiento en la sección 16.3.
+   - Si la app no corre desde `~/Applications` ni `/Applications`: el interruptor queda desactivado (gris) y la descripción dice "Disponible con la app instalada en Aplicaciones (./scripts/install.sh)."
+   - Si el estado es `.requiresApproval`: la descripción dice "Falta aprobarla en Configuración del Sistema → General → Ítems de inicio." y debajo aparece un botón pequeño **"Abrir Ítems de inicio…"** que llama a `SMAppService.openSystemSettingsLoginItems()`.
+2. **"Mostrar en la barra de menús"** — `NSSwitch`, encendido por defecto. Descripción: "Si lo ocultas, abre Spotlight Light otra vez para volver a estos Ajustes." Muestra u oculta el ícono al instante (sección 16.1).
+3. **"Permiso de Accesibilidad"** — Descripción: "Lo usan Ventanas y el pegado directo del portapapeles." A la derecha:
+   - con permiso: el texto "Concedido" (13 pt `secondaryLabelColor`) con el símbolo `checkmark.circle.fill` en `systemGreen`;
+   - sin permiso: un botón **"Abrir Configuración…"** que abre `x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility` con `NSWorkspace.shared.open`. No llama a `AXIsProcessTrustedWithOptions` (eso ya lo hacen las herramientas al arrancar).
+
+**Búsqueda**
+4. **"Buscar con ⌘Space"** — `NSSwitch`. Descripción: "Abre el panel para buscar apps y archivos." Encendido: `searchTool.start()`; apagado: `searchTool.stop()`, que oculta el panel si está abierto y libera ⌘Space.
+5. **"Abrir Apps con fn+F4"** — `NSSwitch`. Descripción: "Abre la cuadrícula de apps de macOS (Apps.app)." Encendido: registra el atajo F18 de la sección 12; apagado: lo quita. La reasignación de `hidutil` no cambia: con el ajuste apagado, fn+F4 no hace nada.
+
+**Ventanas**
+6. **"Ordenar ventanas"** — `NSSwitch`. Descripción: "⌃⌥ + flechas para mitades y cuartos, ⌃⌥↩ para maximizar y arrastrar a los bordes de la pantalla." Encendido: `windowsTool.start()` (si falta el permiso, la herramienta lo pide como siempre); apagado: `windowsTool.stop()`.
+
+**Portapapeles**
+7. **"Guardar el historial del portapapeles"** — `NSSwitch`, encendido por defecto. Descripción: "Ábrelo con ⌘⇧V. Mientras esté activo, ⌘⇧V no llega a las demás apps. No se guarda lo que las apps de contraseñas marcan como privado." Encendido: `clipboardTool.start()`; apagado: `clipboardTool.stop()`. El historial guardado se conserva.
+8. **"Conservar durante"** — menú (`NSPopUpButton`) con 24 horas, 7 días, 1 mes (por defecto) y 3 meses. Desactivado (gris) mientras el historial esté apagado. Al cambiarlo se recorta el historial al instante.
+9. **"Borrar el historial"** — botón **"Borrar…"**, siempre activo (también con el historial apagado, porque lo guardado sigue en disco). Pide confirmación con una hoja: "¿Borrar todo el historial del portapapeles?", "Se borran todos los textos, imágenes y archivos guardados. No se puede deshacer.", con los botones "Borrar" (destructivo) y "Cancelar". Llama a `clipboardTool.clearHistory()`, que borra el JSON y las imágenes aunque la herramienta esté detenida.
+
+### 15.5 Valores guardados
 - En `UserDefaults.standard` (dominio `local.spotlight-light`), con las claves y valores por defecto juntos en `Sources/App/AppSettings.swift`:
-  - `clipboard.enabled`: `Bool`, por defecto `true`;
-  - `clipboard.retentionDays`: `Int`, uno de 1, 7, 30 y 90, por defecto 30. Cualquier otro valor cuenta como 30.
-- Al arrancar, `AppDelegate` lee los valores y solo arranca el historial si está activado.
-- Cada cambio se registra en el log (categoría `app`): activado o apagado, plazo nuevo e historial borrado.
-- **Archivos:** `Sources/App/AppSettings.swift` y `Sources/App/SettingsWindowController.swift`.
 
+  | Clave | Tipo | Por defecto |
+  |---|---|---|
+  | `general.launchAtLogin` | `Bool` | `true` (es la intención del usuario; el estado real lo da `SMAppService`, sección 16.3) |
+  | `general.showMenuBarIcon` | `Bool` | `true` |
+  | `search.enabled` | `Bool` | `true` |
+  | `appsGrid.enabled` | `Bool` | `true` |
+  | `windows.enabled` | `Bool` | `true` |
+  | `clipboard.enabled` | `Bool` | `true` |
+  | `clipboard.retentionDays` | `Int` | 30. Vale uno de 1, 7, 30 y 90; cualquier otro valor cuenta como 30 |
+
+  Una clave que no existe vale lo de la tabla, así que una instalación existente arranca igual que antes.
+- Al arrancar, `AppDelegate` lee los valores y **solo arranca lo que está encendido**: cada herramienta, el atajo F18 y el ícono de la barra. Si algo está apagado, lo registra en el log (por ejemplo "Búsqueda desactivada en Ajustes").
+- `--show` solo muestra el panel si la búsqueda está encendida, y `--show-clipboard` solo si el historial lo está; si no, lo registran en el log.
+- Cada cambio se registra en el log (categoría `app`): qué ajuste, valor nuevo y, para el inicio de sesión, el estado de `SMAppService` después del cambio.
+- **Archivos:** `Sources/App/AppSettings.swift` y `Sources/App/SettingsWindowController.swift` (más un archivo auxiliar de vistas si hace falta, sección 15.3).
+
+## 16. Barra de menús y arranque (fase 11)
+
+Hasta la fase 10 la app vivía "debajo" del sistema: nada indicaba que estaba corriendo y para llegar a sus Ajustes había que saber reabrirla o pasarle argumentos. Desde la fase 11 funciona como Alfred: un ícono en la barra de menús muestra que está activa y da acceso a todo, y abrir la app siempre lleva a sus Ajustes.
+
+### 16.1 Ícono en la barra de menús
+- `NSStatusItem` creado con `NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)` en `Sources/App/StatusItemController.swift`.
+- **Glifo: `Resources/MenuBarIcon.svg`** (monóculo, bigote y pajarita del ícono de la sección 11, en negro sobre transparente). Lo diseñó Claude; **los cambios de diseño se hacen editando el SVG**. Se carga con `NSImage(contentsOf:)` desde `Bundle.main` (`MenuBarIcon.svg` en `Contents/Resources/`), con tamaño de 18 × 18 pt e `isTemplate = true`, para que macOS lo pinte claro u oscuro según la barra. Si el archivo no está (por ejemplo, con `swift run`), usa el símbolo `magnifyingglass` y lo registra en el log.
+- `toolTip` y etiqueta de accesibilidad: "Spotlight Light".
+- Un clic (izquierdo o derecho) abre este menú (`statusItem.menu`):
+
+  | Ítem | Atajo mostrado | Acción |
+  |---|---|---|
+  | Buscar | ⌘Space | `searchTool.showPanel()`. Desactivado si la búsqueda está apagada |
+  | Historial del portapapeles | ⌘⇧V | `clipboardTool.showPanel()`. Desactivado si el historial está apagado |
+  | — separador — | | |
+  | Ajustes… | ⌘, | Abre los Ajustes (sección 15) |
+  | — separador — | | |
+  | Salir de Spotlight Light | ⌘Q | `NSApp.terminate(nil)`: detiene las herramientas y cierra la app |
+
+  - Los atajos se ponen como `keyEquivalent` + `keyEquivalentModifierMask` (⌘Space es `" "` con `.command`) solo para **mostrarlos**: un menú de la barra solo los atiende mientras está abierto, así que no chocan con los atajos globales.
+  - El estado activo/desactivado de los ítems se calcula al abrir el menú (`NSMenuDelegate.menuNeedsUpdate(_:)`) con `autoenablesItems = false`.
+  - "Salir" es la salida deliberada que pidió el usuario, como en Alfred. No contradice la sección 3: ⌘Q **en los paneles y en los Ajustes** sigue sin cerrar la app.
+- Visible según `general.showMenuBarIcon` (`statusItem.isVisible`). Apagarlo en Ajustes lo oculta al instante; volver a abrir la app (sección 16.2) lleva a los Ajustes para encenderlo de nuevo.
+- `StatusItemController` no conoce las herramientas: recibe closures (`onSearch`, `onClipboard`, `onOpenSettings`, `onQuit`) y dos consultas (`isSearchEnabled`, `isClipboardEnabled`) que conecta `AppDelegate`.
+
+### 16.2 Abrir la app
+| Cómo arranca | ¿Abre los Ajustes? |
+|---|---|
+| El usuario la abre (Finder, Aplicaciones, Apps.app, nuestro buscador, `open`, `install.sh`) | **Sí** |
+| Ya estaba corriendo y se vuelve a abrir (`applicationShouldHandleReopen`) | Sí (como hasta ahora) |
+| Al iniciar sesión (ítem de inicio) | **No**: arranca en silencio, solo aparece el ícono de la barra |
+| Con `--show` o `--show-clipboard` (pruebas y capturas) | No |
+| Con `--settings` | Sí (como hasta ahora) |
+| Con `--unregister-login-item` | No (termina enseguida, como hasta ahora) |
+| Es una segunda instancia (instancia única, sección 3) | No: termina enseguida, como hasta ahora |
+
+- **Cómo se sabe que arrancó al iniciar sesión:** en `applicationDidFinishLaunching`, con el evento de Apple que la abrió:
+  ```swift
+  let event = NSAppleEventManager.shared().currentAppleEvent
+  let launchedAtLogin = event?.eventID == kAEOpenApplication
+      && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+  ```
+  Es la forma habitual de detectarlo, pero con `SMAppService.mainApp` no está garantizado; por eso hay que registrar en el log, siempre, una línea "Arranque: inicio de sesión" o "Arranque: abierta por el usuario" para que el usuario pueda comprobarlo después de reiniciar el Mac. Si las constantes de C dan advertencias de concurrencia en Swift 6, usar sus valores literales con un nombre claro (como ya se hizo con `kAXTrustedCheckOptionPrompt`).
+- Los Ajustes se abren **después** de arrancar las herramientas, igual que con `--settings`.
+
+### 16.3 Abrir al iniciar sesión (reemplaza a 10.4)
+- La **intención** del usuario se guarda en `general.launchAtLogin` (por defecto `true`). El **estado real** es `SMAppService.mainApp.status`, que también puede cambiar el usuario desde Configuración del Sistema → General → Ítems de inicio.
+- **Al arrancar**, y solo si la app corre desde `~/Applications` o `/Applications` (nunca desde `build/`):
+  - intención `true` y estado `.notRegistered` (o `.notFound`) → `register()`;
+  - intención `false` y estado `.enabled` → `unregister()`;
+  - estado `.requiresApproval` → no hace nada (lo resuelve el usuario en Configuración del Sistema);
+  - en cualquier otro caso, nada.
+  - Registra en el log la intención, el estado antes y el estado después.
+- **Al tocar el interruptor** en Ajustes: guarda la intención, llama a `register()` o `unregister()` y vuelve a leer el estado para pintar el interruptor. Si la llamada falla, registra el error en el log y el interruptor muestra el estado real (no la intención).
+- El interruptor está encendido si el estado es `.enabled` o `.requiresApproval` (en el segundo caso, con el aviso de la sección 15.4).
+- `--unregister-login-item` (de `uninstall.sh`) no cambia: llama a `unregister()` y termina. No toca la intención guardada, así que al reinstalar la app vuelve a registrarse si el usuario no la había apagado. `uninstall.sh --purge` borra todos los ajustes.
+- Todo lo de `SMAppService` (estado, si la ruta es elegible, registrar, quitar, describir el estado para el log y detectar el arranque al iniciar sesión) sale de `AppDelegate` a **`Sources/App/LoginItem.swift`**, un `enum` con funciones estáticas.
+
+### 16.4 Herramientas que se encienden y apagan
+- Las tres herramientas deben aguantar `start()` y `stop()` **repetidos y en cualquier orden** (idempotentes): `ClipboardTool` y `WindowsTool` ya cumplen. `SearchTool` debe adaptarse:
+  - lo que solo se hace una vez (enlazar vistas y controlador, la importación inicial y los elementos conocidos) se hace solo en el primer `start()`;
+  - cada `start()` registra ⌘Space si no está registrado; cada `stop()` oculta el panel si está visible, cancela búsquedas, quita el monitor de clics y libera ⌘Space;
+  - `showPanel()` no hace nada si la herramienta está detenida;
+  - si ⌘Space no se puede registrar al encenderla desde Ajustes, se muestra la misma alerta de la sección 3 y la app sigue corriendo.
+- El atajo F18 (sección 12) sigue en `AppDelegate`, con dos funciones: registrar y quitar.
+
+### 16.5 Scripts
+- `scripts/build.sh` copia `Resources/MenuBarIcon.svg` a `Contents/Resources/`, igual que el `.icns`.
+- `scripts/install.sh`: en el resumen final, la línea del inicio de sesión dice que depende del ajuste "Abrir al iniciar sesión" (activado por defecto) y que se aplica al abrir la app. Agrega una línea "Se abrieron los Ajustes de Spotlight Light" porque `open` ahora los muestra.
+- `scripts/uninstall.sh` no cambia.
+
+### 16.6 Archivos de la fase 11
+- Nuevos: `Resources/MenuBarIcon.svg` (ya está), `Sources/App/StatusItemController.swift`, `Sources/App/LoginItem.swift`.
+- Cambian: `Sources/App/AppDelegate.swift`, `Sources/App/AppSettings.swift`, `Sources/App/SettingsWindowController.swift`, `Sources/Tools/Search/SearchTool/SearchTool.swift`, `scripts/build.sh` y `scripts/install.sh`.
+- No hay lógica pura nueva que probar en `CoreChecks` (todo es integración con AppKit y `SMAppService`). Las pruebas de esta fase son de la app corriendo (QA) y del usuario.
+
+## 17. Actualizaciones y publicación (fase 12)
+
+Hasta la fase 11, actualizar exigía clonar el repositorio y correr `./scripts/install.sh`. Desde la fase 12 cualquier persona puede actualizar sin la terminal: la app revisa sola si hay una versión nueva en GitHub, avisa y, con un clic, la baja, comprueba que esté firmada igual que ella, se reemplaza y se reinicia. **Nunca instala sin que el usuario lo pida.**
+
+### 17.1 De dónde salen las versiones
+- Repositorio público `Dellingeer1/spotlight-light`. Cada versión es una **release** de GitHub con etiqueta `v<versión>` (por ejemplo `v1.1.0`) y un adjunto **`Spotlight-Light-<versión>.zip`** con `Spotlight Light.app` en la raíz, firmado con el certificado estable de la sección 10.2.
+- La app consulta `https://api.github.com/repos/Dellingeer1/spotlight-light/releases/latest` (GitHub ya excluye borradores y versiones previas). Cabeceras: `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28` y `User-Agent: SpotlightLight/<versión>`. Sin token ni datos del usuario.
+- La versión instalada es `CFBundleShortVersionString`. `Resources/Info.plist` pasa a **1.1.0** (`CFBundleShortVersionString` y `CFBundleVersion`).
+
+### 17.2 Lógica pura (`UpdatesCore`, probada en `CoreChecks`)
+- `AppVersion`: `Comparable`, se crea desde `"1.2.3"`, `"v1.2.3"` o `"1.2"` (lo que falta vale 0). Cualquier otra cosa (`""`, `"1.x"`, `"1.2.3.4"`, negativos) da `nil`. `description` devuelve `"1.2.3"`.
+- `ReleaseInfo` (`Decodable`, con los nombres de la API: `tag_name`, `name`, `html_url`, `body`, `draft`, `prerelease`, `assets[]` con `name`, `browser_download_url` y `size`). Los campos opcionales de la API pueden faltar o venir `null` sin que falle la decodificación.
+- `UpdateCheck.assetName(for: AppVersion) -> String` = `"Spotlight-Light-\(version).zip"`.
+- `UpdateCheck.evaluate(currentVersion: String, release: ReleaseInfo) -> UpdateCheckResult`:
+  - `.invalid(String)` si la versión actual o la etiqueta no se pueden leer, si la release es borrador o previa, o si no trae exactamente el adjunto de `assetName`; el texto explica por qué, en español;
+  - `.upToDate(AppVersion)` si la de GitHub es igual o más vieja que la instalada;
+  - `.available(version: AppVersion, downloadURL: URL, notesURL: URL?)` si es más nueva.
+- `UpdateCheck.shouldAutoCheck(lastSuccessfulCheck: Date?, now: Date) -> Bool`: `true` si nunca se revisó o pasaron **20 h** o más (no 24, para que la revisión diaria no se corra cada día un poco más tarde). Una fecha futura cuenta como "nunca".
+
+### 17.3 Cuándo revisa
+- Ajuste **"Buscar actualizaciones automáticamente"** (`updates.autoCheck`, `Bool`, por defecto `true`). Con él encendido, revisa:
+  - al arrancar, 10 s después (para no competir con el arranque y dar tiempo a la red al iniciar sesión);
+  - al despertar el Mac (`NSWorkspace.didWakeNotification`), también 10 s después;
+  - en ambos casos solo si `shouldAutoCheck` lo permite. La fecha de la última revisión **exitosa** se guarda en `updates.lastSuccessfulCheck` (`Date`). Un fallo de red no la actualiza, así que se reintenta en el próximo arranque o despertar.
+- **Sin timers ni sondeos** (sección 9): no hay revisión periódica mientras el Mac está despierto. Un Mac que se usa a diario duerme y despierta a diario.
+- **A mano:** botón "Buscar ahora" en Ajustes. Siempre revisa, sin mirar la última fecha.
+- Las revisiones automáticas no muestran nada si no hay novedades o si fallan (solo log). Si hay una versión nueva, aparece en el menú de la barra (17.5) y en Ajustes.
+
+### 17.4 Instalar (al pedirlo el usuario)
+`UpdatesTool.installAvailableUpdate()` hace, en orden, y se detiene en el primer error:
+1. **Comprobar dónde corre:** `Bundle.main.bundleURL` termina en `.app` y su carpeta permite escribir (`FileManager.isWritableFile`). Si no: "No se puede actualizar: la carpeta de la app no permite cambios."
+2. **Descargar** el adjunto con `URLSession` a una carpeta temporal en el **mismo volumen** que la app (`FileManager.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: bundleURL, create: true)`), para que el reemplazo sea atómico. Comprueba que la respuesta sea 200 (o un archivo local, ver 17.7).
+3. **Descomprimir** con `/usr/bin/ditto -x -k <zip> <carpeta>` (`Process`, esperando su fin sin bloquear el hilo principal).
+4. **Validar la app nueva:** tiene que haber exactamente un `.app` en la carpeta, con `CFBundleIdentifier` igual al de la app que corre y `CFBundleShortVersionString` igual a la versión anunciada.
+5. **Validar la firma** con Security: el requisito designado de la app que corre (`SecCodeCopySelf` + `SecCodeCopyDesignatedRequirement`) debe cumplirlo la app nueva (`SecStaticCodeCreateWithPath` + `SecStaticCodeCheckValidity` con validación estricta, todas las arquitecturas y código anidado). Así solo se instala lo firmado con el mismo certificado. Si falla: "La actualización no está firmada igual que esta app; no se instaló." (Una copia compilada a mano con firma ad-hoc nunca acepta actualizaciones: es lo esperado.)
+6. **Reemplazar** con `FileManager.replaceItemAt(bundleURL, withItemAt: appNueva)`. Si macOS lo impide por permisos (la protección "Gestión de apps" puede hacerlo con una app que se bajó con el navegador), el mensaje es "macOS no dejó reemplazar la app. Permite a Spotlight Light en Configuración del Sistema → Privacidad y seguridad → Gestión de apps y vuelve a intentarlo." con un botón **"Abrir Gestión de apps…"** (`x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles`).
+7. **Reiniciar:** guarda `updates.justInstalledVersion` = versión nueva, lanza con `Process` un ayudante `/bin/sh -c 'while kill -0 <pid> 2>/dev/null; do sleep 0.2; done; /usr/bin/open "<ruta de la app>"'` y pide a `AppDelegate` que cierre la app (`onRelaunchRequested` → `NSApp.terminate(nil)`). La app nueva arranca como abierta por el usuario, así que muestra los Ajustes.
+- La carpeta temporal se borra siempre, salga bien o mal.
+- Al arrancar, si `updates.justInstalledVersion` coincide con la versión que corre, los Ajustes muestran "Se actualizó a la versión X." en la fila de versión, se registra "Actualizado a la versión X" en el log y se borra la clave.
+- Todo lo que sale del hilo principal (descarga, `Process`, Security) usa cierres `@Sendable` o `async`/`await`; nada de `DispatchWorkItem` creado en una clase `@MainActor` (en la fase 10 eso cerraba la app al arrancar).
+
+### 17.5 Interfaz
+**Ajustes**, sección nueva **"Actualizaciones"**, al final (después de Portapapeles):
+1. **"Buscar actualizaciones automáticamente"** — `NSSwitch`. Descripción: "Revisa una vez al día si hay una versión nueva en GitHub. Nunca instala sin preguntarte."
+2. **"Versión <actual>"** — la descripción muestra el estado y a la derecha va un botón:
+
+   | Estado | Descripción | Botón |
+   |---|---|---|
+   | Sin revisar en esta sesión | "Última revisión: <fecha y hora relativa>" o "Todavía no se buscaron actualizaciones." | "Buscar ahora" |
+   | Revisando | "Buscando actualizaciones…" | "Buscar ahora" desactivado |
+   | Al día | "Estás al día." | "Buscar ahora" |
+   | Disponible | "Hay una versión nueva: X." y debajo un botón pequeño "Ver novedades…" que abre `html_url` en el navegador | **"Instalar y reiniciar"** |
+   | Instalando | "Descargando…", "Verificando…", "Instalando…" según el paso | desactivado |
+   | Error | El mensaje del error (17.4) o "No se pudo conectar con GitHub. Revisa tu conexión." | "Reintentar" (y "Abrir Gestión de apps…" si corresponde) |
+   | Recién actualizada | "Se actualizó a la versión X." | "Buscar ahora" |
+- **Menú de la barra:** si hay una versión nueva, aparece arriba de todo el ítem **"Actualizar a la versión X…"** seguido de un separador; abre los Ajustes (donde está "Instalar y reiniciar"). Sin novedades, el menú queda como en 16.1.
+- `UpdatesTool` avisa sus cambios con `onStateChange: (UpdateState) -> Void`. `AppDelegate` lo reenvía a los Ajustes y al ícono de la barra. Las herramientas no se conocen entre sí.
+
+### 17.6 Herramienta y archivos
+- Sigue la arquitectura de la sección 14, como una herramienta más: `Sources/Tools/Updates/UpdatesCore/` (lógica de 17.2, sin AppKit ni `SharedKit`) y `Sources/Tools/Updates/UpdatesTool/` (`UpdatesTool`, `@MainActor`, con `start()` para las revisiones automáticas, `stop()`, `checkNow()`, `installAvailableUpdate()` y `state`). Targets nuevos en `Package.swift`; `CoreChecks` agrega `UpdatesChecks.swift`.
+- `UpdatesTool` no tiene atajos de teclado. Logs en la categoría **`updates`**: cada revisión (automática o manual, versión encontrada o error), cada paso de la instalación y el reinicio.
+- `AppSettings` suma `updates.autoCheck`; `updates.lastSuccessfulCheck` y `updates.justInstalledVersion` los maneja `UpdatesTool`.
+
+### 17.7 Pruebas sin GitHub
+- `--update-feed <url>`: usa esa URL en vez de la API de GitHub. Acepta `file://` (un JSON con el formato de la API cuyo `browser_download_url` también puede ser `file://`), para que QA pruebe todo el flujo sin red.
+- `--install-update`: al arrancar revisa enseguida (sin esperar 10 s ni mirar la última fecha) y, si hay una versión nueva, la instala sin esperar el clic. Solo para pruebas.
+- Ninguno de los dos cambia ajustes guardados, salvo `updates.justInstalledVersion` y `updates.lastSuccessfulCheck`, que son parte del flujo.
+
+### 17.8 Publicar una versión (`scripts/release.sh`)
+Lo ejecuta solo el dueño del repositorio (los agentes tienen prohibido ejecutarlo). Uso: `./scripts/release.sh`, sin argumentos; la versión sale de `Resources/Info.plist`.
+1. **Comprobaciones** (si alguna falla, se detiene sin publicar nada): `CFBundleShortVersionString` y `CFBundleVersion` iguales; árbol de git limpio; rama `main`; `HEAD` igual a `origin/main` (después de `git fetch`); la etiqueta `v<versión>` no existe ni en local ni en `origin`; existe `docs/releases/<versión>.md` (las notas); `gh auth status` correcto.
+2. **Compilar y firmar:** `scripts/build.sh` y luego `codesign --force --sign "$SIGN_IDENTITY"` (por defecto `Dellingeer`), **sin** recurrir a ad-hoc: si la identidad no existe, se detiene. Verifica con `codesign --verify --strict`.
+3. **Empaquetar:** `ditto -c -k --sequesterRsrc --keepParent "build/Spotlight Light.app" "build/release/Spotlight-Light-<versión>.zip"` e imprime su SHA-256.
+4. **Publicar:** `gh release create "v<versión>" <zip> --repo "${RELEASE_REPO:-Dellingeer1/spotlight-light}" --target "$(git rev-parse HEAD)" --title "Spotlight Light <versión>" --notes-file docs/releases/<versión>.md` y después `git fetch --tags`.
+5. Imprime la URL de la release.
+
+### 17.9 Primera instalación sin la terminal (documentar en el README)
+- Bajar `Spotlight-Light-<versión>.zip` de la página de releases, abrirlo y mover `Spotlight Light.app` a **Aplicaciones**.
+- La app no está notarizada por Apple (eso requiere una cuenta de desarrollador paga), así que la primera vez macOS la bloquea: hay que ir a **Configuración del Sistema → Privacidad y seguridad** y pulsar **"Abrir igualmente"**. Solo la primera vez; las actualizaciones posteriores no lo piden.
+- La reasignación de **fn+F4** (sección 12) solo la instala `scripts/install.sh`. Con la app bajada de GitHub, el resto funciona igual.

@@ -12,6 +12,7 @@ Lanzador personal para macOS (reemplazo del buscador de Alfred). La especificaci
 - Pruebas: `swift run CoreChecks` (sale con código ≠ 0 si algo falla).
 - App: `./scripts/build.sh` arma `build/Spotlight Light.app`; `./scripts/build.sh --run` además cierra la instancia anterior y la abre.
 - Instalar para uso diario: `./scripts/install.sh` (en `~/Applications`, con firma estable y apertura al iniciar sesión). Desinstalar: `./scripts/uninstall.sh [--purge]`.
+- Publicar una versión: `./scripts/release.sh` (solo el dueño del repositorio; ver `docs/SPEC.md`, sección 17.8).
 - Mostrar el panel sin atajo (útil para probar): `open "build/Spotlight Light.app" --args --show`.
 - Logs: `/usr/bin/log stream --info --predicate 'subsystem == "local.spotlight-light"'`. Usa la ruta completa: en zsh, `log` es un comando interno y no hace nada. Los mensajes `info` no se guardan en disco, así que `log show` no los encuentra; usa `log stream` mientras lanzas la app.
 
@@ -28,7 +29,7 @@ Lanzador personal para macOS (reemplazo del buscador de Alfred). La especificaci
 - No trabajes en worktrees dentro de `.claude/`; trabaja en la carpeta del repositorio.
 
 ## Prohibido
-- Hacer commits, push o tags.
+- Hacer commits, push o tags, y ejecutar `scripts/release.sh` o `gh release`.
 - Instalar herramientas o paquetes (brew, Xcode, etc.).
 - Modificar Alfred, los ajustes del sistema o archivos fuera de este repositorio.
 - Leer o mostrar credenciales, tokens o el Llavero.

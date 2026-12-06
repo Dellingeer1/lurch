@@ -610,11 +610,16 @@ func runSearchChecks() {
     // MARK: - Integración SpotlightQuery ("SPEC" → docs/SPEC.md)
 
     do {
-        let expectedPath = "/Users/demo/Proyectos/alfred-personal/docs/SPEC.md"
+        let expectedPath = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+            .appendingPathComponent("docs/SPEC.md")
+            .resolvingSymlinksInPath()
+            .path
         let tokens = TextNormalizer.tokens("SPEC")
         let stageA = SpotlightQuery.executeStageA(tokens: tokens)
         let stageB = SpotlightQuery.executeStageB(tokens: tokens)
-        let found = (stageA + stageB).contains { $0.path == expectedPath }
+        let found = (stageA + stageB).contains {
+            URL(fileURLWithPath: $0.path).resolvingSymlinksInPath().path == expectedPath
+        }
         if found {
             print("INTEGRACIÓN OK: SpotlightQuery(\"SPEC\") encontró \(expectedPath)")
         } else {

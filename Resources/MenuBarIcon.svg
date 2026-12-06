@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="235 228 570 570">
+  <g fill="#000" stroke="#000" stroke-linejoin="round">
+    <path stroke-width="22" d="M512 556 C486 530 446 522 414 530 C380 538 356 556 334 552 C314 548 304 530 312 510 C290 530 292 566 320 584 C352 604 404 606 448 598 C480 592 500 584 512 578 C524 584 544 592 576 598 C620 606 672 604 704 584 C732 566 734 530 712 510 C720 530 710 548 690 552 C668 556 644 538 610 530 C578 522 538 530 512 556 Z"/>
+    <g transform="translate(0 -28) translate(512 752) scale(1.15) translate(-512 -752)">
+      <path stroke-width="12" d="M512 752 L404 702 Q386 752 404 802 Z M512 752 L620 702 Q638 752 620 802 Z"/>
+      <rect stroke-width="12" x="484" y="724" width="56" height="56" rx="15"/>
+    </g>
+  </g>
+  <circle cx="608" cy="372" r="110" fill="none" stroke="#000" stroke-width="48"/>
+</svg>

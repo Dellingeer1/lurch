@@ -125,7 +125,7 @@ El mismo estilo que el panel de búsqueda (`docs/SPEC.md`, sección 4): fondo s�
 - Al ocultarse se liberan la imagen de la vista previa y el filtro.
 
 ### 7.3 Botón "Borrar historial"
-Lo pidió el usuario el 2026-12-05: poder vaciar el historial desde el mismo panel, sin ir a Ajustes (donde sigue estando "Borrar historial…", sección 15.3 de `docs/SPEC.md`).
+Lo pidió el usuario el 2026-12-05: poder vaciar el historial desde el mismo panel, sin ir a Ajustes (donde sigue estando la fila "Borrar el historial", sección 15.4 de `docs/SPEC.md`).
 - **Dónde:** en la barra, a 20 pt del borde derecho y centrado en vertical. El campo de texto termina 12 pt antes del botón. Es un botón sin borde con el SF Symbol `trash` y el texto "Borrar historial", ambos de 13 pt en `#616465`. No toma el foco: el teclado sigue en el campo.
 - **Confirmación en dos pasos, dentro del panel** (no un diálogo, que en un panel flotante activaría la app): el primer clic cambia el botón a "Confirmar borrado" en rojo `#D70015`. Un segundo clic dentro de los **4 s** siguientes borra todo, igual que `clearHistory()`: el JSON y las imágenes. Si pasan los 4 s, si se escribe en el campo o si se oculta el panel, el botón vuelve a su estado normal sin borrar nada.
 - **Después de borrar,** el panel sigue abierto y muestra el estado vacío ("Todavía no hay nada en el historial"). Lo que está ahora en el portapapeles del sistema no se vuelve a agregar: solo entran las copias nuevas.

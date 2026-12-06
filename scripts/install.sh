@@ -98,7 +98,7 @@ fi
 RESOLVED_INSTALL_DIR="$(resolve_dir "$INSTALL_DIR")"
 if is_applications_dir "$RESOLVED_INSTALL_DIR"; then
     install_keymap_agent
-    LOGIN_ITEM_DESCRIPTION="sí (registrado automáticamente al arrancar vía SMAppService.mainApp)"
+    LOGIN_ITEM_DESCRIPTION='depende del ajuste "Abrir al iniciar sesión" (activado por defecto; se aplica al abrir la app)'
     KEYMAP_DESCRIPTION="sí (LaunchAgent $KEYMAP_PLIST y aplicado con hidutil)"
 else
     LOGIN_ITEM_DESCRIPTION="no (solo se registra si corre desde ~/Applications o /Applications; ruta actual: $RESOLVED_INSTALL_DIR)"
@@ -113,3 +113,4 @@ echo "Instalado: $TARGET_APP"
 echo "Firma usada: $SIGN_DESCRIPTION"
 echo "Abrir al iniciar sesión: $LOGIN_ITEM_DESCRIPTION"
 echo "Reasignación fn+F4 → F18: $KEYMAP_DESCRIPTION"
+echo "Se abrieron los Ajustes de Spotlight Light"

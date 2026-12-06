@@ -1,6 +1,6 @@
 import Foundation
 
-/// Plazos de conservación del historial configurables en Ajustes (sección 4 de docs/CLIPBOARD.md y 15.4 de docs/SPEC.md).
+/// Plazos de conservación del historial configurables en Ajustes (sección 4 de docs/CLIPBOARD.md y 15.5 de docs/SPEC.md).
 public enum ClipRetention: Int, CaseIterable, Sendable, Equatable, Codable {
     case oneDay = 1
     case sevenDays = 7

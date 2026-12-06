@@ -31,6 +31,9 @@ cp "$ROOT_DIR/Resources/Info.plist" "$APP_DIR/Contents/Info.plist"
 if [ -f "$ROOT_DIR/Resources/AppIcon.icns" ]; then
     cp "$ROOT_DIR/Resources/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
 fi
+if [ -f "$ROOT_DIR/Resources/MenuBarIcon.svg" ]; then
+    cp "$ROOT_DIR/Resources/MenuBarIcon.svg" "$APP_DIR/Contents/Resources/MenuBarIcon.svg"
+fi
 
 codesign --force --sign - "$APP_DIR"
 
