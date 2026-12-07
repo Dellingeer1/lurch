@@ -6,6 +6,7 @@ import QuartzCore
 final class SeparatorItem: NSObject {
     private static let autosaveName = "menubar.separator"
     private static let preferredPositionKey = "NSStatusItem Preferred Position \(autosaveName)"
+    private static let backupPositionKey = "menuBar.arrowPosition"
     private static let expandedLength: CGFloat = 20
     private static let defaultHeight: CGFloat = 22
     private static let rotationDuration: TimeInterval = 0.2
@@ -20,7 +21,10 @@ final class SeparatorItem: NSObject {
     private lazy var arrowImage: NSImage? = Self.makeArrowImage()
 
     var frameOnScreen: NSRect? {
-        guard let statusItem, statusItem.isVisible, let window = statusItem.button?.window else {
+        guard let statusItem,
+              let arrowView,
+              !arrowView.isHidden,
+              let window = statusItem.button?.window else {
             return nil
         }
         return window.frame
@@ -31,19 +35,15 @@ final class SeparatorItem: NSObject {
     }
 
     func show() {
-        let item = ensureStatusItem()
-        item.isVisible = true
+        _ = ensureStatusItem()
+        arrowView?.isHidden = false
     }
 
     func hide() {
         guard let statusItem else { return }
         setHighlighted(false)
-        expand(animated: false)
-        let savedPosition = UserDefaults.standard.object(forKey: Self.preferredPositionKey)
-        statusItem.isVisible = false
-        if let savedPosition {
-            UserDefaults.standard.set(savedPosition, forKey: Self.preferredPositionKey)
-        }
+        statusItem.length = 0
+        arrowView?.isHidden = true
     }
 
     func expand(animated: Bool) {
@@ -52,6 +52,7 @@ final class SeparatorItem: NSObject {
         positionArrow()
         arrowView?.toolTip = Self.expandedToolTip
         setArrowRotation(180, animated: animated)
+        backupPosition()
     }
 
     func collapse(animated: Bool) {
@@ -62,6 +63,27 @@ final class SeparatorItem: NSObject {
         positionArrow()
         arrowView?.toolTip = Self.collapsedToolTip
         setArrowRotation(0, animated: animated)
+        backupPosition()
+    }
+
+    func backupPosition() {
+        let defaults = UserDefaults.standard
+        if let position = defaults.object(forKey: Self.preferredPositionKey) {
+            defaults.set(position, forKey: Self.backupPositionKey)
+            return
+        }
+        guard let statusItem,
+              statusItem.length == Self.expandedLength,
+              let arrowView,
+              !arrowView.isHidden,
+              let window = statusItem.button?.window,
+              let screen = window.screen,
+              window.frame.width > 0,
+              window.frame.width < 100 else {
+            return
+        }
+        let position = Double(screen.frame.maxX - window.frame.minX)
+        defaults.set(position, forKey: Self.backupPositionKey)
     }
 
     func setHighlighted(_ highlighted: Bool) {
@@ -72,6 +94,7 @@ final class SeparatorItem: NSObject {
         if let statusItem {
             return statusItem
         }
+        restorePositionBackupIfNeeded()
         let item = NSStatusBar.system.statusItem(withLength: Self.expandedLength)
         item.autosaveName = Self.autosaveName
         item.behavior = []
@@ -107,6 +130,14 @@ final class SeparatorItem: NSObject {
         return item
     }
 
+    private func restorePositionBackupIfNeeded() {
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: Self.preferredPositionKey) == nil,
+           let backup = defaults.object(forKey: Self.backupPositionKey) {
+            defaults.set(backup, forKey: Self.preferredPositionKey)
+        }
+    }
+
     private func positionArrow() {
         guard let button = statusItem?.button, let arrowView else { return }
         let rotation = arrowView.frameCenterRotation
@@ -138,6 +169,7 @@ final class SeparatorItem: NSObject {
     @objc private func handleClick() {
         guard let button = statusItem?.button,
               let arrowView,
+              !arrowView.isHidden,
               let event = NSApp.currentEvent else {
             return
         }

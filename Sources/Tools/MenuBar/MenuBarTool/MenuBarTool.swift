@@ -93,6 +93,18 @@ public final class MenuBarTool {
         isExpanded = true
     }
 
+    public func prepareForTermination() {
+        guard isStarted else { return }
+        isStarted = false
+
+        cancelAllTasks()
+        removeAllMonitors()
+
+        revealTracker.reset()
+        wasCollapsedBeforeReveal = false
+        guidePanel?.hide()
+    }
+
     public func toggle() {
         guard isStarted else { return }
         if isExpanded {
@@ -187,6 +199,7 @@ public final class MenuBarTool {
 
         guidePanel?.hide()
         separator.setHighlighted(false)
+        separator.backupPosition()
 
         let shouldCollapse = wasCollapsedBeforeReveal
         wasCollapsedBeforeReveal = false

@@ -279,7 +279,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         updatesTool.stop()
-        menuBarTool.stop()
+        menuBarTool.prepareForTermination()
         clipboardTool.stop()
         searchTool.stop()
         windowsTool.stop()
