@@ -7,7 +7,7 @@ final class SeparatorItem: NSObject {
     private static let autosaveName = "menubar.separator"
     private static let preferredPositionKey = "NSStatusItem Preferred Position \(autosaveName)"
     private static let backupPositionKey = "menuBar.arrowPosition"
-    private static let expandedLength: CGFloat = 20
+    private static let expandedLength: CGFloat = 24
     private static let defaultHeight: CGFloat = 22
     private static let rotationDuration: TimeInterval = 0.2
     private static let collapsedToolTip = "Mostrar íconos ocultos"
@@ -35,7 +35,10 @@ final class SeparatorItem: NSObject {
     }
 
     func show() {
-        _ = ensureStatusItem()
+        let item = ensureStatusItem()
+        if !item.isVisible {
+            item.isVisible = true
+        }
         arrowView?.isHidden = false
     }
 
@@ -87,7 +90,7 @@ final class SeparatorItem: NSObject {
     }
 
     func setHighlighted(_ highlighted: Bool) {
-        arrowView?.contentTintColor = highlighted ? .controlAccentColor : nil
+        arrowView?.isHighlighted = highlighted
     }
 
     private func ensureStatusItem() -> NSStatusItem {
@@ -182,7 +185,7 @@ final class SeparatorItem: NSObject {
     }
 
     private static func makeArrowImage() -> NSImage? {
-        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
+        let config = NSImage.SymbolConfiguration(pointSize: 16, weight: .semibold)
         let image = NSImage(
             systemSymbolName: "chevron.compact.left",
             accessibilityDescription: nil
@@ -194,7 +197,33 @@ final class SeparatorItem: NSObject {
 
 @MainActor
 private final class ArrowImageView: NSImageView {
+    override var isHighlighted: Bool {
+        didSet { updateTint() }
+    }
+
+    override var allowsVibrancy: Bool { false }
+
     override func hitTest(_ point: NSPoint) -> NSView? {
         nil
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateTint()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        updateTint()
+    }
+
+    private func updateTint() {
+        if isHighlighted {
+            contentTintColor = .controlAccentColor
+            return
+        }
+        let match = effectiveAppearance.bestMatch(from: [.darkAqua, .vibrantDark, .aqua, .vibrantLight])
+        let isDark = match == .darkAqua || match == .vibrantDark
+        contentTintColor = isDark ? .white : .black
     }
 }
