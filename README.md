@@ -1,6 +1,6 @@
 # Lurch
 
-**Versión 1.2.0**
+**Versión 1.2.1**
 
 Lleva el nombre de Lurch, el mayordomo de los Locos Addams, a tono con el ícono. Es una app de código abierto (licencia MIT) para macOS que corre en segundo plano (sin ícono en el Dock y con un ícono en la barra de menús —monóculo, bigote y pajarita—) y reúne varias herramientas en Swift 6 y AppKit, sin dependencias externas:
 
@@ -19,7 +19,7 @@ Lleva el nombre de Lurch, el mayordomo de los Locos Addams, a tono con el ícono
 
 ## Instalar
 
-1. Descarga `Lurch-<versión>.zip` (por ejemplo, `Lurch-1.2.0.zip`) desde [la última release en GitHub](https://github.com/Dellingeer1/lurch/releases/latest).
+1. Descarga `Lurch-<versión>.zip` (por ejemplo, `Lurch-1.2.1.zip`) desde [la última release en GitHub](https://github.com/Dellingeer1/lurch/releases/latest).
 2. Abre el archivo `.zip` para descomprimirlo y mueve **Lurch.app** a la carpeta **Aplicaciones** (`/Applications` o `~/Applications`).
 3. **Primera apertura (Gatekeeper):** la app no está notarizada por Apple (requiere una cuenta de desarrollador de pago), así que la primera vez macOS la bloqueará. Ve a **Configuración del Sistema → Privacidad y seguridad** y pulsa **Abrir igualmente**. Solo hace falta hacerlo la primera vez; las actualizaciones posteriores conservan la firma y no vuelven a pedirlo.
 4. Al abrirse verás la ventana de **Ajustes**, donde puedes revisar **Abrir al iniciar sesión** (activado por defecto cuando la app está en Aplicaciones) y cada herramienta.
@@ -364,7 +364,7 @@ Sources/
 - **Reglas de dependencia:** `Lurch` (`App`) → `*Tool` → `*Core` y `SharedKit`. Una herramienta **nunca** importa otra herramienta. Los targets `*Core` no importan AppKit ni `SharedKit`. `CoreChecks` solo depende de los targets `*Core`.
 - **IDs de atajos de Carbon:** App `1–9` (`F18 = 2`), Search `10–19` (`⌘Space = 10`), Windows `20–39` (`20–25` para los atajos `⌃⌥`), Clipboard `40–49` (`⌘⇧V = 40`) y MenuBar `50–59` (reservados; no registra atajos). `UpdatesTool` tampoco registra atajos.
 - **Cómo agregar una herramienta nueva:** crea `Sources/Tools/<Nombre>/<Nombre>Core` y `<Nombre>Tool`, declara sus targets en [Package.swift](Package.swift), documenta su diseño en `docs/<NOMBRE>.md`, añade sus comprobaciones en `Sources/CoreChecks/<Nombre>Checks.swift` (invocándolas desde [Sources/CoreChecks/main.swift](Sources/CoreChecks/main.swift)) y créala/arráncala en [Sources/App/AppDelegate.swift](Sources/App/AppDelegate.swift) con `start()` y `stop()`.
-- **Otros archivos:** [Resources/Info.plist](Resources/Info.plist) (`io.github.dellingeer1.lurch`, `LSUIElement = true`, versión `1.2.0`), `Resources/AppIcon.svg` (edítalo y corre `swift scripts/make-icon.swift` para regenerar `Resources/AppIcon.icns`), `Resources/MenuBarIcon.svg` (ícono de la barra de menús), `scripts/` (`make-icon.swift`, `build.sh`, `install.sh`, `uninstall.sh`, `release.sh`), `docs/releases/` (notas por versión) y `LICENSE`.
+- **Otros archivos:** [Resources/Info.plist](Resources/Info.plist) (`io.github.dellingeer1.lurch`, `LSUIElement = true`, versión `1.2.1`), `Resources/AppIcon.svg` (edítalo y corre `swift scripts/make-icon.swift` para regenerar `Resources/AppIcon.icns`), `Resources/MenuBarIcon.svg` (ícono de la barra de menús), `scripts/` (`make-icon.swift`, `build.sh`, `install.sh`, `uninstall.sh`, `release.sh`), `docs/releases/` (notas por versión) y `LICENSE`.
 
 La especificación general, de búsqueda y de actualizaciones está en [docs/SPEC.md](docs/SPEC.md), la de ventanas en [docs/WINDOWS.md](docs/WINDOWS.md), la del portapapeles en [docs/CLIPBOARD.md](docs/CLIPBOARD.md), la de íconos de la barra de menús en [docs/MENUBAR.md](docs/MENUBAR.md) y las reglas de trabajo en [AGENTS.md](AGENTS.md).
 
