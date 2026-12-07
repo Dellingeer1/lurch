@@ -10,13 +10,8 @@ public final class MenuBarTool {
         ("com.jordanbaird.Ice", "Ice"),
         ("com.surteesstudios.Bartender", "Bartender"),
     ]
-    private static let initialCollapseDelayMilliseconds = 500
-    private static let initialCollapseRetryDelaySeconds = 2
     private static let guideRefreshDelayMilliseconds = 150
-    private static let blockedWarningDurationSeconds = 4
-    private static let blockedWarningMessage = "Mueve el ícono de Lurch (con ⌘) a la derecha de la línea para poder ocultar."
 
-    public var toggleButtonFrame: (() -> NSRect?)?
     public var autoHideSeconds: Int = AutoHidePolicy.defaultSeconds {
         didSet {
             let normalized = AutoHidePolicy.normalizedSeconds(autoHideSeconds)
@@ -47,13 +42,14 @@ public final class MenuBarTool {
     private var mouseUpGlobalMonitor: Any?
     private var mouseUpLocalMonitor: Any?
 
-    private var initialCollapseTask: Task<Void, Never>?
     private var autoHideTask: Task<Void, Never>?
     private var guideRefreshTask: Task<Void, Never>?
-    private var warningHideTask: Task<Void, Never>?
 
     public init(debugMode: Bool = false) {
         self.debugMode = debugMode
+        separator.onClick = { [weak self] in
+            self?.toggle()
+        }
     }
 
     public static func runningConflictingManagerName() -> String? {
@@ -70,7 +66,6 @@ public final class MenuBarTool {
         isStarted = true
 
         separator.show()
-        isExpanded = true
 
         installFlagsMonitor()
 
@@ -81,10 +76,7 @@ public final class MenuBarTool {
             logger.info("\(managerName, privacy: .public) está abierto: los dos gestores se estorban")
         }
 
-        scheduleInitialCollapse(
-            delay: .milliseconds(Self.initialCollapseDelayMilliseconds),
-            retryIfMissingFrames: true
-        )
+        collapse(animated: false)
     }
 
     public func stop() {
@@ -104,18 +96,14 @@ public final class MenuBarTool {
     public func toggle() {
         guard isStarted else { return }
         if isExpanded {
-            collapse()
+            collapse(animated: true)
         } else {
-            expand(scheduleAutoHide: true)
+            expand(scheduleAutoHide: true, animated: true)
         }
     }
 
-    private func expand(scheduleAutoHide: Bool) {
-        initialCollapseTask?.cancel()
-        initialCollapseTask = nil
-        cancelWarning()
-
-        separator.expand()
+    private func expand(scheduleAutoHide: Bool, animated: Bool) {
+        separator.expand(animated: animated)
         if !isExpanded {
             isExpanded = true
             logger.info("Íconos a la vista")
@@ -128,54 +116,12 @@ public final class MenuBarTool {
         }
     }
 
-    private func collapse(retryInitialIfMissingFrames: Bool = false) {
-        initialCollapseTask?.cancel()
-        initialCollapseTask = nil
+    private func collapse(animated: Bool) {
         cancelAutoHide()
-
-        let separatorFrame = separator.frameOnScreen
-        let toggleFrame = toggleButtonFrame?()
-
-        guard MenuBarGeometry.canCollapse(separator: separatorFrame, toggle: toggleFrame) else {
-            separator.expand()
-            isExpanded = true
-            if let separatorFrame, toggleFrame != nil {
-                logger.info("No se ocultan íconos: el ícono de Lurch quedó a la izquierda de la línea")
-                showCollapseBlockedWarning(separatorFrame: separatorFrame)
-            } else {
-                if debugMode {
-                    logger.info("No se ocultan íconos: sin marco del separador o del ícono de Lurch")
-                }
-                if retryInitialIfMissingFrames {
-                    scheduleInitialCollapse(
-                        delay: .seconds(Self.initialCollapseRetryDelaySeconds),
-                        retryIfMissingFrames: false
-                    )
-                }
-            }
-            return
-        }
-
-        cancelWarning()
-        separator.collapse()
+        separator.collapse(animated: animated)
         if isExpanded {
             isExpanded = false
             logger.info("Íconos ocultos")
-        }
-    }
-
-    private func scheduleInitialCollapse(delay: Duration, retryIfMissingFrames: Bool) {
-        initialCollapseTask?.cancel()
-        initialCollapseTask = Task { @MainActor [weak self] in
-            do {
-                try await Task.sleep(for: delay)
-            } catch {
-                return
-            }
-            guard let self, !Task.isCancelled, self.isStarted else { return }
-            self.initialCollapseTask = nil
-            guard !self.revealTracker.isRevealing else { return }
-            self.collapse(retryInitialIfMissingFrames: retryIfMissingFrames)
         }
     }
 
@@ -219,57 +165,15 @@ public final class MenuBarTool {
         case .postpone:
             scheduleAutoHide(delaySeconds: AutoHidePolicy.postponeSeconds)
         case .collapse:
-            collapse()
-        }
-    }
-
-    private func showCollapseBlockedWarning(separatorFrame: CGRect) {
-        let center = CGPoint(x: separatorFrame.midX, y: separatorFrame.midY)
-        guard let screen = Self.screenContaining(center) ?? NSScreen.main ?? NSScreen.screens.first else {
-            return
-        }
-        let strip = Self.menuBarStrip(for: screen)
-        ensureGuidePanel().showMessage(
-            Self.blockedWarningMessage,
-            underSeparator: separatorFrame,
-            menuBarStrip: strip,
-            screenFrame: screen.frame
-        )
-
-        warningHideTask?.cancel()
-        warningHideTask = Task { @MainActor [weak self] in
-            do {
-                try await Task.sleep(for: .seconds(Self.blockedWarningDurationSeconds))
-            } catch {
-                return
-            }
-            guard let self, !Task.isCancelled else { return }
-            self.warningHideTask = nil
-            if !self.revealTracker.isRevealing {
-                self.guidePanel?.hide()
-            }
-        }
-    }
-
-    private func cancelWarning() {
-        if warningHideTask != nil {
-            warningHideTask?.cancel()
-            warningHideTask = nil
-            if !revealTracker.isRevealing {
-                guidePanel?.hide()
-            }
+            collapse(animated: true)
         }
     }
 
     private func beginReveal() {
         removeMouseMoveMonitor()
-        initialCollapseTask?.cancel()
-        initialCollapseTask = nil
-        warningHideTask?.cancel()
-        warningHideTask = nil
 
         wasCollapsedBeforeReveal = !isExpanded
-        expand(scheduleAutoHide: false)
+        expand(scheduleAutoHide: false, animated: true)
         separator.setHighlighted(true)
         installMouseUpMonitor()
         scheduleGuideRefresh()
@@ -288,7 +192,7 @@ public final class MenuBarTool {
         wasCollapsedBeforeReveal = false
 
         if shouldCollapse {
-            collapse()
+            collapse(animated: true)
         } else {
             scheduleAutoHide()
         }
@@ -500,14 +404,10 @@ public final class MenuBarTool {
     }
 
     private func cancelAllTasks() {
-        initialCollapseTask?.cancel()
-        initialCollapseTask = nil
         autoHideTask?.cancel()
         autoHideTask = nil
         guideRefreshTask?.cancel()
         guideRefreshTask = nil
-        warningHideTask?.cancel()
-        warningHideTask = nil
     }
 
     private func isCursorInMenuBar() -> Bool {

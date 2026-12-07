@@ -1,16 +1,23 @@
 import AppKit
+import QuartzCore
 
 @MainActor
-final class SeparatorItem {
+final class SeparatorItem: NSObject {
     private static let autosaveName = "menubar.separator"
     private static let preferredPositionKey = "NSStatusItem Preferred Position \(autosaveName)"
-    private static let expandedLength: CGFloat = 12
+    private static let expandedLength: CGFloat = 20
     private static let collapsedLength: CGFloat = 10_000
-    private static let expandedToolTip = "Lo que está a la izquierda de esta línea se oculta. Para mover un ícono, mantén ⌘ y arrástralo."
-    private static let accessibilityLabel = "Separador de íconos ocultos"
+    private static let defaultHeight: CGFloat = 22
+    private static let rotationDuration: TimeInterval = 0.2
+    private static let collapsedToolTip = "Mostrar íconos ocultos"
+    private static let expandedToolTip = "Ocultar íconos"
+    private static let accessibilityLabel = "Mostrar u ocultar íconos de la barra de menús"
+
+    var onClick: (() -> Void)?
 
     private var statusItem: NSStatusItem?
-    private lazy var expandedImage: NSImage = Self.makeSeparatorImage()
+    private var arrowView: ArrowImageView?
+    private lazy var arrowImage: NSImage? = Self.makeArrowImage()
 
     var frameOnScreen: NSRect? {
         guard let statusItem, statusItem.isVisible, let window = statusItem.button?.window else {
@@ -26,13 +33,12 @@ final class SeparatorItem {
     func show() {
         let item = ensureStatusItem()
         item.isVisible = true
-        expand()
     }
 
     func hide() {
         guard let statusItem else { return }
         setHighlighted(false)
-        expand()
+        expand(animated: false)
         let savedPosition = UserDefaults.standard.object(forKey: Self.preferredPositionKey)
         statusItem.isVisible = false
         if let savedPosition {
@@ -40,27 +46,22 @@ final class SeparatorItem {
         }
     }
 
-    func expand() {
+    func expand(animated: Bool) {
         guard let statusItem else { return }
         statusItem.length = Self.expandedLength
-        if let button = statusItem.button {
-            button.image = expandedImage
-            button.toolTip = Self.expandedToolTip
-        }
+        arrowView?.toolTip = Self.expandedToolTip
+        setArrowRotation(180, animated: animated)
     }
 
-    func collapse() {
+    func collapse(animated: Bool) {
         guard let statusItem else { return }
         statusItem.length = Self.collapsedLength
-        if let button = statusItem.button {
-            button.image = nil
-            button.toolTip = nil
-            button.contentTintColor = nil
-        }
+        arrowView?.toolTip = Self.collapsedToolTip
+        setArrowRotation(0, animated: animated)
     }
 
     func setHighlighted(_ highlighted: Bool) {
-        statusItem?.button?.contentTintColor = highlighted ? .controlAccentColor : nil
+        arrowView?.contentTintColor = highlighted ? .controlAccentColor : nil
     }
 
     private func ensureStatusItem() -> NSStatusItem {
@@ -71,25 +72,78 @@ final class SeparatorItem {
         item.autosaveName = Self.autosaveName
         item.behavior = []
         if let button = item.button {
-            button.target = nil
-            button.action = nil
-            button.image = expandedImage
-            button.toolTip = Self.expandedToolTip
+            button.image = nil
+            button.title = ""
+            button.target = self
+            button.action = #selector(handleClick)
+            button.sendAction(on: [.leftMouseUp])
             button.setAccessibilityLabel(Self.accessibilityLabel)
+            (button.cell as? NSButtonCell)?.highlightsBy = []
+
+            let arrowHeight = button.bounds.height > 0 ? button.bounds.height : Self.defaultHeight
+            let arrow = ArrowImageView(
+                frame: NSRect(
+                    x: button.bounds.width - Self.expandedLength,
+                    y: 0,
+                    width: Self.expandedLength,
+                    height: arrowHeight
+                )
+            )
+            arrow.wantsLayer = true
+            arrow.autoresizingMask = [.minXMargin, .height]
+            arrow.image = arrowImage
+            arrow.imageAlignment = .alignCenter
+            arrow.imageScaling = .scaleNone
+            arrow.toolTip = Self.collapsedToolTip
+            button.addSubview(arrow)
+            arrowView = arrow
         }
         statusItem = item
         return item
     }
 
-    private static func makeSeparatorImage() -> NSImage {
-        let image = NSImage(size: NSSize(width: 4, height: 16), flipped: false) { _ in
-            let lineRect = NSRect(x: 1.25, y: 1, width: 1.5, height: 14)
-            let path = NSBezierPath(roundedRect: lineRect, xRadius: 0.75, yRadius: 0.75)
-            NSColor.black.withAlphaComponent(0.55).setFill()
-            path.fill()
-            return true
+    private func setArrowRotation(_ angle: CGFloat, animated: Bool) {
+        guard let arrowView else { return }
+        let shouldAnimate = animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if shouldAnimate && abs(arrowView.frameCenterRotation - angle) > 0.01 {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = Self.rotationDuration
+                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                arrowView.animator().frameCenterRotation = angle
+            }
+        } else {
+            arrowView.frameCenterRotation = angle
         }
-        image.isTemplate = true
+    }
+
+    @objc private func handleClick() {
+        guard let button = statusItem?.button,
+              let arrowView,
+              let event = NSApp.currentEvent else {
+            return
+        }
+        let pointInButton = button.convert(event.locationInWindow, from: nil)
+        let arrowFrameInButton = button.convert(arrowView.bounds, from: arrowView)
+        guard arrowFrameInButton.contains(pointInButton) else {
+            return
+        }
+        onClick?()
+    }
+
+    private static func makeArrowImage() -> NSImage? {
+        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
+        let image = NSImage(
+            systemSymbolName: "chevron.compact.left",
+            accessibilityDescription: nil
+        )?.withSymbolConfiguration(config)
+        image?.isTemplate = true
         return image
+    }
+}
+
+@MainActor
+private final class ArrowImageView: NSImageView {
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
     }
 }

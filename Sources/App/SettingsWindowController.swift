@@ -21,8 +21,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private static let menuBarPreferencesURL = URL(
         string: "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension"
     )!
-    private static let menuBarDefaultDescription = "Haz clic en el ícono de Lurch para mostrarlos u ocultarlos. Para elegir cuáles, mantén ⌘ con el mouse sobre la barra y arrastra cada ícono a un lado u otro de la línea."
-    private static let menuBarMissingIconDescription = "Necesita el ícono de Lurch en la barra de menús (General)."
+    private static let menuBarDefaultDescription = "Haz clic en la flecha para mostrarlos u ocultarlos. Para elegir cuáles, mantén ⌘ con el mouse sobre la barra y arrastra cada ícono a un lado u otro de la flecha."
     private static let menuBarAutoHideOptions: [(title: String, seconds: Int)] = [
         ("A los 5 segundos", 5),
         ("A los 10 segundos", 10),
@@ -316,8 +315,6 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         settings.showMenuBarIcon = visible
         logger.info("Ajustes: ícono de la barra de menús \(visible ? "visible" : "oculto", privacy: .public)")
         onShowMenuBarIconChange?(visible)
-        refreshMenuBarState()
-        updateDocumentSize()
     }
 
     @objc private func handleOpenAccessibilityClick() {
@@ -723,13 +720,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 
     private func refreshMenuBarState() {
-        let iconVisible = settings.showMenuBarIcon
-        menuBarEnabledSwitch.isEnabled = iconVisible
-        menuBarAutoHidePopup.isEnabled = iconVisible && settings.menuBarEnabled
+        menuBarEnabledSwitch.isEnabled = true
+        menuBarAutoHidePopup.isEnabled = settings.menuBarEnabled
 
-        var description = iconVisible
-            ? Self.menuBarDefaultDescription
-            : Self.menuBarMissingIconDescription
+        var description = Self.menuBarDefaultDescription
         if let managerName = conflictingMenuBarManagerName?(), !managerName.isEmpty {
             description += "\nCierra \(managerName): dos gestores de íconos a la vez se estorban."
         }

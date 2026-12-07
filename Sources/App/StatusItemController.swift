@@ -21,25 +21,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let searchItem: NSMenuItem
     private let clipboardItem: NSMenuItem
 
-    private static let defaultToolTip = "Lurch"
-    private static let toggleToolTip = "Lurch: clic para mostrar u ocultar íconos, clic derecho para el menú"
-
-    var onToggleHiddenIcons: (() -> Void)?
-
-    var togglesHiddenIcons = false {
-        didSet {
-            guard togglesHiddenIcons != oldValue else { return }
-            applyInteractionMode()
-        }
-    }
-
-    var buttonFrameOnScreen: NSRect? {
-        guard let statusItem, statusItem.isVisible, let window = statusItem.button?.window else {
-            return nil
-        }
-        return window.frame
-    }
-
     var availableUpdateVersion: String? {
         didSet {
             updateAvailableUpdateItem()
@@ -89,45 +70,19 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         clipboardItem.isEnabled = isClipboardEnabled()
     }
 
-    func menuDidClose(_ menu: NSMenu) {
-        if togglesHiddenIcons {
-            statusItem?.menu = nil
-        }
-    }
-
     private func ensureStatusItem() -> NSStatusItem {
         if let statusItem {
             return statusItem
         }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.menu = menu
         if let button = item.button {
             button.image = loadMenuBarImage()
-            button.toolTip = Self.defaultToolTip
+            button.toolTip = "Lurch"
             button.setAccessibilityLabel("Lurch")
         }
         statusItem = item
-        applyInteractionMode()
         return item
-    }
-
-    private func applyInteractionMode() {
-        guard let statusItem else { return }
-        if togglesHiddenIcons {
-            statusItem.menu = nil
-            if let button = statusItem.button {
-                button.target = self
-                button.action = #selector(handleStatusButtonClick)
-                button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-                button.toolTip = Self.toggleToolTip
-            }
-        } else {
-            if let button = statusItem.button {
-                button.target = nil
-                button.action = nil
-                button.toolTip = Self.defaultToolTip
-            }
-            statusItem.menu = menu
-        }
     }
 
     private func configureMenu() {
@@ -191,17 +146,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let fallback = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "Lurch")
         fallback?.isTemplate = true
         return fallback
-    }
-
-    @objc private func handleStatusButtonClick() {
-        guard let statusItem, let button = statusItem.button else { return }
-        if let event = NSApp.currentEvent,
-           event.type == .rightMouseUp || event.modifierFlags.contains(.control) {
-            statusItem.menu = menu
-            button.performClick(nil)
-            return
-        }
-        onToggleHiddenIcons?()
     }
 
     @objc private func handleSearch() {

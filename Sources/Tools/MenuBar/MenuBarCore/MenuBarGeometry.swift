@@ -68,11 +68,4 @@ public enum MenuBarGeometry: Sendable {
         }
         return left.maxX...right.minX
     }
-
-    public static func canCollapse(separator: CGRect?, toggle: CGRect?) -> Bool {
-        guard let separator, let toggle else {
-            return false
-        }
-        return separator.maxX <= toggle.minX + 1
-    }
 }

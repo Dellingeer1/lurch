@@ -164,24 +164,6 @@ func runMenuBarChecks() {
     }
 
     do {
-        let toggle = CGRect(x: 1300, y: 924, width: 24, height: 32)
-        let sepLeft = CGRect(x: 1200, y: 924, width: 12, height: 32)
-        let sepTouching = CGRect(x: 1288, y: 924, width: 12, height: 32)
-        let sepWithinTolerance = CGRect(x: 1289, y: 924, width: 12, height: 32)
-        let sepPastTolerance = CGRect(x: 1289.5, y: 924, width: 12, height: 32)
-        let sepRight = CGRect(x: 1340, y: 924, width: 12, height: 32)
-
-        check(MenuBarGeometry.canCollapse(separator: sepLeft, toggle: toggle), "canCollapse debe ser true con separador a la izquierda")
-        check(MenuBarGeometry.canCollapse(separator: sepTouching, toggle: toggle), "canCollapse debe ser true con separador pegado")
-        check(MenuBarGeometry.canCollapse(separator: sepWithinTolerance, toggle: toggle), "canCollapse debe ser true con 1 pt de tolerancia")
-        check(!MenuBarGeometry.canCollapse(separator: sepPastTolerance, toggle: toggle), "canCollapse debe ser false si supera 1 pt de tolerancia")
-        check(!MenuBarGeometry.canCollapse(separator: sepRight, toggle: toggle), "canCollapse debe ser false con separador a la derecha")
-        check(!MenuBarGeometry.canCollapse(separator: nil, toggle: toggle), "canCollapse debe ser false sin marco del separador")
-        check(!MenuBarGeometry.canCollapse(separator: sepLeft, toggle: nil), "canCollapse debe ser false sin marco del botón")
-        check(!MenuBarGeometry.canCollapse(separator: nil, toggle: nil), "canCollapse debe ser false sin ningún marco")
-    }
-
-    do {
         let separator = CGRect(x: 1100, y: 924, width: 12, height: 32)
 
         let empty = MenuBarZones.classify(itemFrames: [], separator: separator, notch: 646...825)

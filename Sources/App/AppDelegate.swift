@@ -67,9 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var settingsWindowController: SettingsWindowController = {
         let controller = SettingsWindowController(settings: settings)
         controller.onShowMenuBarIconChange = { [weak self] visible in
-            guard let self else { return }
-            self.statusItemController.isVisible = visible
-            self.syncMenuBarToolState()
+            self?.statusItemController.isVisible = visible
         }
         controller.onSearchEnabledChange = { [weak self] enabled in
             guard let self else { return }
@@ -95,8 +93,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.windowsTool.stop()
             }
         }
-        controller.onMenuBarEnabledChange = { [weak self] _ in
-            self?.syncMenuBarToolState()
+        controller.onMenuBarEnabledChange = { [weak self] enabled in
+            guard let self else { return }
+            if enabled {
+                self.menuBarTool.start()
+            } else {
+                self.menuBarTool.stop()
+            }
         }
         controller.onMenuBarAutoHideChange = { [weak self] seconds in
             self?.menuBarTool.autoHideSeconds = seconds
@@ -201,12 +204,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         menuBarTool.autoHideSeconds = settings.menuBarAutoHideSeconds
-        menuBarTool.toggleButtonFrame = { [weak self] in
-            self?.statusItemController.buttonFrameOnScreen
-        }
-        statusItemController.onToggleHiddenIcons = { [weak self] in
-            self?.menuBarTool.toggle()
-        }
 
         searchTool.onOpenSettings = { [weak self] in
             self?.openSettings()
@@ -243,16 +240,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             logger.info("Ordenar ventanas desactivado en Ajustes")
         }
 
-        if settings.menuBarEnabled && settings.showMenuBarIcon {
-            statusItemController.togglesHiddenIcons = true
+        if settings.menuBarEnabled {
             menuBarTool.start()
         } else {
-            statusItemController.togglesHiddenIcons = false
-            if !settings.menuBarEnabled {
-                logger.info("Ocultar íconos desactivado en Ajustes")
-            } else {
-                logger.info("Ocultar íconos detenido: el ícono de Lurch está oculto")
-            }
+            logger.info("Ocultar íconos desactivado en Ajustes")
         }
 
         if settings.clipboardEnabled {
@@ -293,19 +284,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         searchTool.stop()
         windowsTool.stop()
         unregisterAppsGridHotKey()
-    }
-
-    private func syncMenuBarToolState() {
-        if settings.menuBarEnabled && settings.showMenuBarIcon {
-            statusItemController.togglesHiddenIcons = true
-            menuBarTool.start()
-        } else {
-            statusItemController.togglesHiddenIcons = false
-            menuBarTool.stop()
-            if settings.menuBarEnabled && !settings.showMenuBarIcon {
-                logger.info("Ocultar íconos detenido: el ícono de Lurch está oculto")
-            }
-        }
     }
 
     private func applyUpdateState(_ state: UpdateState) {

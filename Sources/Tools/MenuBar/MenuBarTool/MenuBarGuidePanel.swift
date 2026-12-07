@@ -135,43 +135,6 @@ final class MenuBarGuidePanel: NSPanel {
         orderFrontRegardless()
     }
 
-    func showMessage(
-        _ message: String,
-        underSeparator separatorFrame: CGRect,
-        menuBarStrip: CGRect,
-        screenFrame: CGRect
-    ) {
-        let attributed = Self.makePlainLabel(message)
-        let pillSize = hiddenPill.configure(attributedText: attributed)
-
-        let desiredMinX = round(separatorFrame.midX - pillSize.width / 2)
-        let maxMinX = max(screenFrame.minX + Self.screenEdgeMargin, screenFrame.maxX - Self.screenEdgeMargin - pillSize.width)
-        let pillMinX = min(max(screenFrame.minX + Self.screenEdgeMargin, desiredMinX), maxMinX)
-
-        let panelFrame = NSRect(
-            x: pillMinX,
-            y: menuBarStrip.minY - Self.panelHeight,
-            width: pillSize.width,
-            height: Self.panelHeight
-        )
-        setFrame(panelFrame, display: false, animate: false)
-
-        hiddenStripView.isHidden = true
-        visibleStripView.isHidden = true
-        visiblePill.isHidden = true
-
-        let pillY = max(0, floor((Self.panelHeight - pillSize.height) / 2))
-        hiddenPill.isHidden = false
-        hiddenPill.frame = NSRect(
-            x: 0,
-            y: pillY,
-            width: pillSize.width,
-            height: pillSize.height
-        )
-
-        orderFrontRegardless()
-    }
-
     func hide() {
         guard isVisible else { return }
         orderOut(nil)
