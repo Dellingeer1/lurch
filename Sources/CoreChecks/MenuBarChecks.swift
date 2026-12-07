@@ -62,6 +62,25 @@ func runMenuBarChecks() {
     }
 
     do {
+        check(
+            MenuBarGeometry.collapsedLength(screenWidths: [1470]) == 1670,
+            "collapsedLength con pantalla de 1470 debe devolver 1670"
+        )
+        check(
+            MenuBarGeometry.collapsedLength(screenWidths: [1470, 2560, 1920]) == 2760,
+            "collapsedLength con varias pantallas debe usar la más ancha más 200"
+        )
+        check(
+            MenuBarGeometry.collapsedLength(screenWidths: [6000]) == 5000,
+            "collapsedLength con pantalla de 6000 debe respetar el tope de 5000"
+        )
+        check(
+            MenuBarGeometry.collapsedLength(screenWidths: []) == 1670,
+            "collapsedLength sin pantallas debe usar 1470 + 200 (1670)"
+        )
+    }
+
+    do {
         let strip = CGRect(x: 0, y: 924, width: 1470, height: 32)
         check(MenuBarGeometry.contains(strip, CGPoint(x: 500, y: 940)), "contains debe ser true para punto interior")
         check(MenuBarGeometry.contains(strip, CGPoint(x: 0, y: 940)), "contains debe incluir el borde izquierdo minX")

@@ -1,4 +1,5 @@
 import AppKit
+import MenuBarCore
 import QuartzCore
 
 @MainActor
@@ -6,7 +7,6 @@ final class SeparatorItem: NSObject {
     private static let autosaveName = "menubar.separator"
     private static let preferredPositionKey = "NSStatusItem Preferred Position \(autosaveName)"
     private static let expandedLength: CGFloat = 20
-    private static let collapsedLength: CGFloat = 10_000
     private static let defaultHeight: CGFloat = 22
     private static let rotationDuration: TimeInterval = 0.2
     private static let collapsedToolTip = "Mostrar íconos ocultos"
@@ -49,13 +49,17 @@ final class SeparatorItem: NSObject {
     func expand(animated: Bool) {
         guard let statusItem else { return }
         statusItem.length = Self.expandedLength
+        positionArrow()
         arrowView?.toolTip = Self.expandedToolTip
         setArrowRotation(180, animated: animated)
     }
 
     func collapse(animated: Bool) {
         guard let statusItem else { return }
-        statusItem.length = Self.collapsedLength
+        statusItem.length = MenuBarGeometry.collapsedLength(
+            screenWidths: NSScreen.screens.map { $0.frame.width }
+        )
+        positionArrow()
         arrowView?.toolTip = Self.collapsedToolTip
         setArrowRotation(0, animated: animated)
     }
@@ -99,7 +103,22 @@ final class SeparatorItem: NSObject {
             arrowView = arrow
         }
         statusItem = item
+        positionArrow()
         return item
+    }
+
+    private func positionArrow() {
+        guard let button = statusItem?.button, let arrowView else { return }
+        let rotation = arrowView.frameCenterRotation
+        let height = button.bounds.height > 0 ? button.bounds.height : Self.defaultHeight
+        arrowView.frameCenterRotation = 0
+        arrowView.frame = NSRect(
+            x: button.bounds.width - Self.expandedLength,
+            y: 0,
+            width: Self.expandedLength,
+            height: height
+        )
+        arrowView.frameCenterRotation = rotation
     }
 
     private func setArrowRotation(_ angle: CGFloat, animated: Bool) {

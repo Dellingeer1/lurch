@@ -8,7 +8,7 @@ Reemplaza a **Hidden Bar**: oculta los íconos de la barra de menús que el usua
 
 | Tema | Decisión |
 |---|---|
-| Ocultar | Un `NSStatusItem` propio, la **flecha**. Plegada mide 10 000 pt y empuja fuera de la pantalla todo lo que está a su izquierda, con la flecha dibujada en su borde derecho, así que siempre se ve. Desplegada mide 20 pt (solo la flecha). Es la técnica de Hidden Bar e Ice: solo API pública y sin permisos |
+| Ocultar | Un `NSStatusItem` propio, la **flecha**. Plegada mide un poco más que la pantalla más ancha (sección 3) y empuja fuera de la pantalla todo lo que está a su izquierda, con la flecha dibujada en su borde derecho, así que siempre se ve. Desplegada mide 20 pt (solo la flecha). Es la técnica de Hidden Bar e Ice: solo API pública y sin permisos |
 | Elegir qué se oculta | El ⌘ + arrastrar nativo de macOS. **Lurch nunca mueve íconos de otras apps ni simula eventos**: solo cambia el ancho de su propia flecha |
 | Botón | La **flecha** (sección 3): un clic sobre ella muestra u oculta. Apunta a la izquierda con los íconos ocultos y a la derecha con los íconos a la vista, y gira al cambiar. El mayordomo no cambia: cualquier clic abre su menú (sección 16.1 de `docs/SPEC.md`) |
 | Guía | Con ⌘ mantenido y el mouse sobre la barra, se despliega todo y aparece una guía debajo de la barra con las zonas "Ocultos" y "Siempre visibles" (sección 5). Usa un monitor global de teclas modificadoras, que macOS solo entrega con el permiso de **Accesibilidad** (ya lo tiene Lurch). Sin permiso, el clic en la flecha funciona igual |
@@ -35,7 +35,8 @@ macOS guarda la posición de cada ícono, también la de la flecha: el orden sob
 - `NSStatusBar.system.statusItem(withLength: 20)` y, enseguida, `autosaveName = "menubar.separator"` (el mismo nombre de la 1.2.0, para que la flecha aparezca donde el usuario dejó la línea; macOS guarda la posición en `NSStatusItem Preferred Position menubar.separator`).
 - `behavior` vacío (el usuario no puede sacarla de la barra arrastrándola).
 - **Dibujo:** el botón no lleva `image` ni título. La flecha es una subvista `NSImageView` de 20 × 22 pt **pegada al borde derecho** del botón (`autoresizingMask = [.minXMargin, .height]`), así queda a la vista con cualquier largo del ítem. Imagen: el símbolo `chevron.compact.left` (una flecha más abierta y plana que el carácter "<"), `NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)`, `isTemplate = true` (macOS la pinta clara u oscura según la barra), centrada en la subvista.
-- **Plegada:** `length = 10_000`, flecha apuntando a la **izquierda** (rotación 0°). `toolTip` de la subvista: "Mostrar íconos ocultos".
+- **Plegada:** `length = MenuBarGeometry.collapsedLength(screenWidths:)` (sección 8.1) con los anchos de `NSScreen.screens`, flecha apuntando a la **izquierda** (rotación 0°).
+  - **Por qué no 10 000** (corrección de la 1.2.3, encontrada por el usuario): macOS 26 recorta la ventana del ítem a unos 5 016 pt (medido en la Mac del usuario). El botón seguía midiendo 10 000 pt y la flecha, pegada a su borde derecho, quedaba en la parte recortada: no se veía y sus clics no llegaban. Para ocultar basta con que el ítem llegue hasta más allá del borde izquierdo de la pantalla, así que se usa el ancho de la pantalla más ancha más 200 pt, con un tope de 5 000 pt. `toolTip` de la subvista: "Mostrar íconos ocultos".
 - **Desplegada:** `length = 20`, flecha apuntando a la **derecha** (rotación 180°). `toolTip`: "Ocultar íconos".
 - Etiqueta de accesibilidad del botón: "Mostrar u ocultar íconos de la barra de menús".
 - **Clic:** el botón tiene `target`/`action` y `sendAction(on: [.leftMouseUp])`. Plegada, el botón mide 10 000 pt y cubre el espacio vacío de la barra a la izquierda de los íconos visibles, así que la acción **solo** alterna si el clic cayó sobre la flecha: el punto de `NSApp.currentEvent` (`locationInWindow` pasado a coordenadas del botón) está dentro del marco de la subvista. Cualquier otro clic se ignora. Sin resaltado al apretar en ninguna parte del botón: `(button.cell as? NSButtonCell)?.highlightsBy = []`.
@@ -104,6 +105,7 @@ Sin AppKit ni `SharedKit`: solo `Foundation`/`CoreGraphics` (`CGRect`, `CGPoint`
 
 ### 8.1 `MenuBarGeometry`
 - `menuBarStrip(screenFrame:visibleFrame:safeAreaTop:statusBarThickness:) -> CGRect`: la franja de la barra de esa pantalla. Alto = el mayor entre `screenFrame.maxY - visibleFrame.maxY`, `safeAreaTop` y `statusBarThickness` (si la barra se oculta sola, la primera resta da 0). Ocupa todo el ancho de la pantalla y termina en `screenFrame.maxY`.
+- `collapsedLength(screenWidths: [CGFloat]) -> CGFloat`: el largo de la flecha plegada. `min(5000, mayor ancho + 200)`; sin pantallas, como si hubiera una de 1 470 pt (1 670).
 - `contains(_ rect: CGRect, _ point: CGPoint) -> Bool`: como `CGRect.contains`, pero con **todos** los bordes incluidos (el cursor contra el borde superior de la pantalla tiene `y == maxY`).
 - `appKitRect(fromWindowServerBounds:primaryScreenHeight:) -> CGRect`: pasa los límites de `CGWindowListCopyWindowInfo` (origen arriba a la izquierda) a AppKit: `y = primaryScreenHeight - bounds.minY - bounds.height`; `x`, ancho y alto no cambian.
 - `notchRange(screenFrame:topLeftArea:topRightArea:) -> ClosedRange<CGFloat>?`: el tramo horizontal tapado por el notch, de `topLeftArea.maxX` a `topRightArea.minX`, o `nil` si falta alguna de las dos áreas o el tramo no es positivo. Si las áreas no están dentro de `screenFrame` (vienen relativas a la pantalla), primero se les suma `screenFrame.origin`.
@@ -210,6 +212,7 @@ Sources/CoreChecks/MenuBarChecks.swift
 
 ### 14.1 `CoreChecks` (`MenuBarChecks.swift`)
 - `menuBarStrip`: Mac con notch (marco 1470 × 956, `visibleFrame.maxY` 924, `safeAreaTop` 32, grosor 22 → alto 32); pantalla sin notch (alto de `visibleFrame`); barra que se oculta sola (resta 0 → gana el mayor entre `safeAreaTop` y el grosor); pantalla secundaria con origen distinto de cero.
+- `collapsedLength`: una pantalla de 1 470 (1 670), varias pantallas (gana la más ancha), una de 6 000 (tope de 5 000) y lista vacía (1 670).
 - `contains`: punto en cada borde, incluido `y == maxY`, y punto fuera por 0,5 pt.
 - `appKitRect`: una ventana arriba de todo (`minY` 0) y otra en una pantalla secundaria.
 - `notchRange`: los valores reales de la Mac del usuario (izquierda 0–646, derecha 825–1470 → 646…825), sin áreas (`nil`), áreas relativas en una pantalla con origen desplazado, y tramo no positivo (`nil`).

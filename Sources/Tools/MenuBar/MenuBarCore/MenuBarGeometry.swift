@@ -16,6 +16,10 @@ public enum MenuBarGeometry: Sendable {
         )
     }
 
+    public static func collapsedLength(screenWidths: [CGFloat]) -> CGFloat {
+        min(5000, (screenWidths.max() ?? 1470) + 200)
+    }
+
     public static func contains(_ rect: CGRect, _ point: CGPoint) -> Bool {
         guard !rect.isNull, !rect.isEmpty else {
             return false
