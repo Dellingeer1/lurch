@@ -9,6 +9,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let onSearch: () -> Void
     private let onClipboard: () -> Void
     private let onOpenSettings: () -> Void
+    private let onOpenUpdates: () -> Void
     private let onQuit: () -> Void
     private let isSearchEnabled: () -> Bool
     private let isClipboardEnabled: () -> Bool
@@ -49,6 +50,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         onSearch: @escaping () -> Void,
         onClipboard: @escaping () -> Void,
         onOpenSettings: @escaping () -> Void,
+        onOpenUpdates: @escaping () -> Void,
         onQuit: @escaping () -> Void,
         isSearchEnabled: @escaping () -> Bool,
         isClipboardEnabled: @escaping () -> Bool
@@ -56,6 +58,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         self.onSearch = onSearch
         self.onClipboard = onClipboard
         self.onOpenSettings = onOpenSettings
+        self.onOpenUpdates = onOpenUpdates
         self.onQuit = onQuit
         self.isSearchEnabled = isSearchEnabled
         self.isClipboardEnabled = isClipboardEnabled
@@ -132,7 +135,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         menu.delegate = self
 
         updateItem.target = self
-        updateItem.action = #selector(handleOpenSettings)
+        updateItem.action = #selector(handleOpenUpdates)
 
         searchItem.keyEquivalentModifierMask = [.command]
         searchItem.target = self
@@ -211,6 +214,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     @objc private func handleOpenSettings() {
         onOpenSettings()
+    }
+
+    @objc private func handleOpenUpdates() {
+        onOpenUpdates()
     }
 
     @objc private func handleQuit() {

@@ -51,6 +51,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         onOpenSettings: { [weak self] in
             self?.openSettings()
         },
+        onOpenUpdates: { [weak self] in
+            self?.openSettings(scrollToUpdates: true)
+        },
         onQuit: {
             NSApp.terminate(nil)
         },
@@ -314,8 +317,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func openSettings() {
-        settingsWindowController.show()
+    private func openSettings(scrollToUpdates: Bool = false) {
+        settingsWindowController.show(scrollToUpdates: scrollToUpdates)
     }
 
     private func installMainMenu() {

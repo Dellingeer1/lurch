@@ -9,7 +9,9 @@ import UpdatesTool
 /// y se cierra con Esc, ⌘W o ⌘Q devolviendo el foco a la app anterior.
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
-    private static let windowWidth: CGFloat = 480
+    private static let windowWidth: CGFloat = 520
+    private static let windowHeight: CGFloat = 520
+    private static let verticalScreenMargin: CGFloat = 40
     private static let accessibilityPreferencesURL = URL(
         string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
     )!
@@ -64,6 +66,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private var isWindowLoaded = false
     private var currentUpdateState: UpdateState = .idle(lastChecked: nil)
     private var currentReleaseNotesURL: URL?
+    private var scrollView: NSScrollView?
+    private var documentView: NSView?
+    private var contentContainerView: NSView?
+    private var updatesSectionView: NSView?
 
     private lazy var settingsWindow: SettingsWindow = buildWindow()
 
@@ -235,13 +241,17 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 
     /// Muestra y trae al frente la ventana de Ajustes centrada en la pantalla donde está el mouse.
-    func show() {
+    func show(scrollToUpdates: Bool = false) {
         let window = settingsWindow
         syncControlsFromSettings()
-        resizeWindowToFitContent(window)
+        updateDocumentSize()
         if !window.isVisible {
+            applyWindowSize(window)
             centerOnMouseScreen(window)
+        } else {
+            keepWindowInVisibleFrame(window)
         }
+        scrollContent(toUpdates: scrollToUpdates)
         let wasRegular = (NSApp.activationPolicy() == .regular)
         NSApp.setActivationPolicy(.regular)
         if !wasRegular {
@@ -255,13 +265,13 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         currentUpdateState = state
         guard isWindowLoaded else { return }
         refreshUpdateStateUI()
-        resizeWindowToFitContent(settingsWindow)
+        updateDocumentSize()
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
         refreshSystemStates()
         refreshUpdateStateUI()
-        resizeWindowToFitContent(settingsWindow)
+        updateDocumentSize()
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -294,7 +304,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             )
         }
         refreshLoginItemState()
-        resizeWindowToFitContent(settingsWindow)
+        updateDocumentSize()
     }
 
     @objc private func handleOpenLoginItemsClick() {
@@ -307,7 +317,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         logger.info("Ajustes: ícono de la barra de menús \(visible ? "visible" : "oculto", privacy: .public)")
         onShowMenuBarIconChange?(visible)
         refreshMenuBarState()
-        resizeWindowToFitContent(settingsWindow)
+        updateDocumentSize()
     }
 
     @objc private func handleOpenAccessibilityClick() {
@@ -424,7 +434,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private func buildWindow() -> SettingsWindow {
         isWindowLoaded = true
         let window = SettingsWindow(
-            contentRect: NSRect(x: 0, y: 0, width: Self.windowWidth, height: 500),
+            contentRect: NSRect(x: 0, y: 0, width: Self.windowWidth, height: Self.windowHeight),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -433,13 +443,35 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.delegate = self
 
-        let contentView = buildContentView()
-        window.contentView = contentView
+        let contentContainer = buildContentView()
+        let documentView = FlippedDocumentView(frame: NSRect(x: 0, y: 0, width: Self.windowWidth, height: 0))
+        documentView.addSubview(contentContainer)
+        NSLayoutConstraint.activate([
+            contentContainer.topAnchor.constraint(equalTo: documentView.topAnchor),
+            contentContainer.leadingAnchor.constraint(equalTo: documentView.leadingAnchor),
+        ])
+
+        let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: Self.windowWidth, height: Self.windowHeight))
+        scrollView.autoresizingMask = [.width, .height]
+        scrollView.hasVerticalScroller = true
+        scrollView.hasHorizontalScroller = false
+        scrollView.horizontalScrollElasticity = .none
+        scrollView.autohidesScrollers = true
+        scrollView.drawsBackground = false
+        scrollView.contentView.drawsBackground = false
+        scrollView.borderType = .noBorder
+        scrollView.automaticallyAdjustsContentInsets = false
+        scrollView.documentView = documentView
+
+        self.contentContainerView = contentContainer
+        self.documentView = documentView
+        self.scrollView = scrollView
+
+        window.contentView = scrollView
         syncControlsFromSettings()
-        contentView.layoutSubtreeIfNeeded()
-        contentView.layoutSubtreeIfNeeded()
-        let fittingHeight = ceil(contentView.fittingSize.height)
-        window.setContentSize(NSSize(width: Self.windowWidth, height: fittingHeight))
+        applyWindowSize(window)
+        updateDocumentSize()
+        scrollContent(toUpdates: false)
 
         return window
     }
@@ -581,6 +613,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             title: "Actualizaciones",
             rows: [autoCheckRow.container, versionRow.container]
         )
+        updatesSectionView = updatesSection
 
         let sectionsStack = NSStackView(views: [
             generalSection,
@@ -756,38 +789,125 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         updateExtraButtonsStack.isHidden = releaseNotesButton.isHidden && openAppManagementButton.isHidden
     }
 
-    private func resizeWindowToFitContent(_ window: NSWindow) {
-        guard let contentView = window.contentView else { return }
-        contentView.layoutSubtreeIfNeeded()
-        contentView.layoutSubtreeIfNeeded()
-        let targetHeight = ceil(contentView.fittingSize.height)
-        guard targetHeight > 0 else { return }
-        let currentHeight = window.contentLayoutRect.height
-        guard abs(targetHeight - currentHeight) > 0.5 else { return }
-        let oldFrame = window.frame
-        let newSize = window.frameRect(
-            forContentRect: NSRect(x: 0, y: 0, width: Self.windowWidth, height: targetHeight)
-        ).size
-        let newOriginY = oldFrame.maxY - newSize.height
-        window.setFrame(
-            NSRect(origin: NSPoint(x: oldFrame.origin.x, y: newOriginY), size: newSize),
-            display: true
+    private func measureContentHeight() -> CGFloat {
+        guard let contentContainerView else { return 0 }
+        contentContainerView.layoutSubtreeIfNeeded()
+        contentContainerView.layoutSubtreeIfNeeded()
+        return ceil(contentContainerView.fittingSize.height)
+    }
+
+    private func mouseScreen() -> NSScreen? {
+        let mouseLocation = NSEvent.mouseLocation
+        return NSScreen.screens.first(where: { $0.frame.contains(mouseLocation) })
+            ?? NSScreen.main
+            ?? NSScreen.screens.first
+    }
+
+    private func screenForSizing(_ window: NSWindow) -> NSScreen? {
+        if window.isVisible, let screen = window.screen {
+            return screen
+        }
+        return mouseScreen() ?? window.screen
+    }
+
+    private func maxContentHeight(for window: NSWindow) -> CGFloat? {
+        guard let screen = screenForSizing(window) else { return nil }
+        let maxWindowHeight = screen.visibleFrame.height - Self.verticalScreenMargin
+        let maxHeight = floor(
+            window.contentRect(
+                forFrameRect: NSRect(x: 0, y: 0, width: Self.windowWidth, height: maxWindowHeight)
+            ).height
         )
+        return max(1, maxHeight)
+    }
+
+    private func targetWindowContentHeight(for window: NSWindow) -> CGFloat {
+        guard let maxHeight = maxContentHeight(for: window) else {
+            return Self.windowHeight
+        }
+        return min(Self.windowHeight, maxHeight)
+    }
+
+    private func applyWindowSize(_ window: NSWindow) {
+        let targetHeight = targetWindowContentHeight(for: window)
+        let currentHeight = window.contentLayoutRect.height
+        let currentWidth = window.contentLayoutRect.width
+        guard abs(targetHeight - currentHeight) > 0.5 || abs(Self.windowWidth - currentWidth) > 0.5 else {
+            return
+        }
+        window.setContentSize(NSSize(width: Self.windowWidth, height: targetHeight))
+    }
+
+    private func keepWindowInVisibleFrame(_ window: NSWindow) {
+        guard let visibleFrame = screenForSizing(window)?.visibleFrame else { return }
+        let targetHeight = targetWindowContentHeight(for: window)
+        var frame = window.frame
+        if abs(targetHeight - window.contentLayoutRect.height) > 0.5 {
+            let newSize = window.frameRect(
+                forContentRect: NSRect(x: 0, y: 0, width: Self.windowWidth, height: targetHeight)
+            ).size
+            frame.origin.y = frame.maxY - newSize.height
+            frame.size = newSize
+        }
+        let maxOriginX = max(visibleFrame.minX, visibleFrame.maxX - frame.width)
+        let maxOriginY = max(visibleFrame.minY, visibleFrame.maxY - frame.height)
+        frame.origin.x = min(max(frame.origin.x, visibleFrame.minX), maxOriginX)
+        frame.origin.y = min(max(frame.origin.y, visibleFrame.minY), maxOriginY)
+        if frame != window.frame {
+            window.setFrame(frame, display: true)
+        }
+    }
+
+    private func scrollContent(toUpdates: Bool) {
+        guard let scrollView, let documentView else { return }
+        scrollView.layoutSubtreeIfNeeded()
+        let clipView = scrollView.contentView
+        if toUpdates, let updatesSectionView {
+            let sectionRect = documentView.convert(updatesSectionView.bounds, from: updatesSectionView)
+            let bottomEdge = min(documentView.bounds.maxY, sectionRect.maxY + 20)
+            let targetRect = NSRect(
+                x: 0,
+                y: sectionRect.minY,
+                width: documentView.bounds.width,
+                height: max(0, bottomEdge - sectionRect.minY)
+            )
+            documentView.scrollToVisible(targetRect)
+        } else {
+            clipView.scroll(to: .zero)
+        }
+        scrollView.reflectScrolledClipView(clipView)
+    }
+
+    private func updateDocumentSize() {
+        guard let documentView, let scrollView else { return }
+        let contentHeight = measureContentHeight()
+        guard contentHeight > 0 else { return }
+
+        if abs(documentView.frame.height - contentHeight) > 0.5 || abs(documentView.frame.width - Self.windowWidth) > 0.5 {
+            documentView.frame = NSRect(x: 0, y: 0, width: Self.windowWidth, height: contentHeight)
+        }
+        documentView.layoutSubtreeIfNeeded()
+        scrollView.layoutSubtreeIfNeeded()
+
+        let clipView = scrollView.contentView
+        let constrainedOrigin = clipView.constrainBoundsRect(clipView.bounds).origin
+        if clipView.bounds.origin != constrainedOrigin {
+            clipView.scroll(to: constrainedOrigin)
+        }
+        scrollView.reflectScrolledClipView(clipView)
     }
 
     private func centerOnMouseScreen(_ window: NSWindow) {
-        let mouseLocation = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first(where: { $0.frame.contains(mouseLocation) })
-            ?? NSScreen.main
-            ?? NSScreen.screens.first
-        guard let screen else {
+        guard let screen = mouseScreen() else {
             window.center()
             return
         }
         let visibleFrame = screen.visibleFrame
         let size = window.frame.size
-        let originX = round(visibleFrame.midX - size.width / 2)
-        let originY = round(visibleFrame.midY - size.height / 2)
+        let maxOriginX = max(visibleFrame.minX, visibleFrame.maxX - size.width)
+        let maxOriginY = max(visibleFrame.minY, visibleFrame.maxY - size.height)
+        let originX = min(max(round(visibleFrame.midX - size.width / 2), visibleFrame.minX), maxOriginX)
+        let originY = min(max(round(visibleFrame.midY - size.height / 2), visibleFrame.minY), maxOriginY)
         window.setFrameOrigin(NSPoint(x: originX, y: originY))
     }
 
@@ -824,4 +944,9 @@ private final class SettingsWindow: NSWindow {
         }
         super.sendEvent(event)
     }
+}
+
+@MainActor
+private final class FlippedDocumentView: NSView {
+    override var isFlipped: Bool { true }
 }
