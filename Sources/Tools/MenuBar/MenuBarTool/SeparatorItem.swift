@@ -1,229 +1,169 @@
 import AppKit
 import MenuBarCore
-import QuartzCore
 
 @MainActor
 final class SeparatorItem: NSObject {
-    private static let autosaveName = "menubar.separator"
-    private static let preferredPositionKey = "NSStatusItem Preferred Position \(autosaveName)"
-    private static let backupPositionKey = "menuBar.arrowPosition"
-    private static let expandedLength: CGFloat = 24
-    private static let defaultHeight: CGFloat = 22
-    private static let rotationDuration: TimeInterval = 0.2
+    private static let spacerAutosaveName = "menubar.separator"
+    private static let arrowAutosaveName = "menubar.arrow"
+    private static let spacerPositionKey = "NSStatusItem Preferred Position \(spacerAutosaveName)"
+    private static let arrowPositionKey = "NSStatusItem Preferred Position \(arrowAutosaveName)"
+    private static let spacerBackupKey = "menuBar.arrowPosition"
+    private static let arrowBackupKey = "menuBar.toggleArrowPosition"
     private static let collapsedToolTip = "Mostrar íconos ocultos"
     private static let expandedToolTip = "Ocultar íconos"
     private static let accessibilityLabel = "Mostrar u ocultar íconos de la barra de menús"
 
     var onClick: (() -> Void)?
 
-    private var statusItem: NSStatusItem?
-    private var arrowView: ArrowImageView?
-    private lazy var arrowImage: NSImage? = Self.makeArrowImage()
+    private var spacerItem: NSStatusItem?
+    private var arrowItem: NSStatusItem?
+    private var isCollapsed = false
+    private var isHighlighted = false
+    private lazy var leftArrowImage: NSImage? = Self.makeArrowImage("chevron.compact.left")
+    private lazy var rightArrowImage: NSImage? = Self.makeArrowImage("chevron.compact.right")
 
     var frameOnScreen: NSRect? {
-        guard let statusItem,
-              let arrowView,
-              !arrowView.isHidden,
-              let window = statusItem.button?.window else {
-            return nil
-        }
-        return window.frame
+        spacerItem?.button?.window?.frame
     }
 
     var windowNumber: Int? {
-        statusItem?.button?.window?.windowNumber
+        spacerItem?.button?.window?.windowNumber
     }
 
     func show() {
-        let item = ensureStatusItem()
-        if !item.isVisible {
-            item.isVisible = true
-        }
-        arrowView?.isHidden = false
-    }
-
-    func hide() {
-        guard let statusItem else { return }
-        setHighlighted(false)
-        statusItem.length = 0
-        arrowView?.isHidden = true
-    }
-
-    func expand(animated: Bool) {
-        guard let statusItem else { return }
-        statusItem.length = Self.expandedLength
-        positionArrow()
-        arrowView?.toolTip = Self.expandedToolTip
-        setArrowRotation(180, animated: animated)
-        backupPosition()
-    }
-
-    func collapse(animated: Bool) {
-        guard let statusItem else { return }
-        statusItem.length = MenuBarGeometry.collapsedLength(
-            screenWidths: NSScreen.screens.map { $0.frame.width }
-        )
-        positionArrow()
-        arrowView?.toolTip = Self.collapsedToolTip
-        setArrowRotation(0, animated: animated)
-        backupPosition()
-    }
-
-    func backupPosition() {
+        guard spacerItem == nil, arrowItem == nil else { return }
         let defaults = UserDefaults.standard
-        if let position = defaults.object(forKey: Self.preferredPositionKey) {
-            defaults.set(position, forKey: Self.backupPositionKey)
-            return
+        if defaults.object(forKey: Self.spacerPositionKey) == nil,
+           let backup = defaults.object(forKey: Self.spacerBackupKey) {
+            defaults.set(backup, forKey: Self.spacerPositionKey)
         }
-        guard let statusItem,
-              statusItem.length == Self.expandedLength,
-              let arrowView,
-              !arrowView.isHidden,
-              let window = statusItem.button?.window,
-              let screen = window.screen,
-              window.frame.width > 0,
-              window.frame.width < 100 else {
-            return
+        if defaults.object(forKey: Self.arrowPositionKey) == nil {
+            if let backup = defaults.object(forKey: Self.arrowBackupKey) {
+                defaults.set(backup, forKey: Self.arrowPositionKey)
+            } else if let spacerPosition = defaults.object(forKey: Self.spacerPositionKey) as? Double {
+                defaults.set(spacerPosition - 1, forKey: Self.arrowPositionKey)
+            }
         }
-        let position = Double(screen.frame.maxX - window.frame.minX)
-        defaults.set(position, forKey: Self.backupPositionKey)
-    }
 
-    func setHighlighted(_ highlighted: Bool) {
-        arrowView?.isHighlighted = highlighted
-    }
-
-    private func ensureStatusItem() -> NSStatusItem {
-        if let statusItem {
-            return statusItem
+        let spacer = NSStatusBar.system.statusItem(withLength: 0)
+        spacer.autosaveName = Self.spacerAutosaveName
+        spacer.behavior = []
+        if !spacer.isVisible {
+            spacer.isVisible = true
         }
-        restorePositionBackupIfNeeded()
-        let item = NSStatusBar.system.statusItem(withLength: Self.expandedLength)
-        item.autosaveName = Self.autosaveName
-        item.behavior = []
-        if let button = item.button {
+        if let button = spacer.button {
             button.image = nil
+            button.title = ""
+            (button.cell as? NSButtonCell)?.highlightsBy = []
+            button.setAccessibilityElement(false)
+        }
+        spacerItem = spacer
+
+        let arrow = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        arrow.autosaveName = Self.arrowAutosaveName
+        arrow.behavior = []
+        if !arrow.isVisible {
+            arrow.isVisible = true
+        }
+        if let button = arrow.button {
             button.title = ""
             button.target = self
             button.action = #selector(handleClick)
             button.sendAction(on: [.leftMouseUp])
             button.setAccessibilityLabel(Self.accessibilityLabel)
-            (button.cell as? NSButtonCell)?.highlightsBy = []
-
-            let arrowHeight = button.bounds.height > 0 ? button.bounds.height : Self.defaultHeight
-            let arrow = ArrowImageView(
-                frame: NSRect(
-                    x: button.bounds.width - Self.expandedLength,
-                    y: 0,
-                    width: Self.expandedLength,
-                    height: arrowHeight
-                )
-            )
-            arrow.wantsLayer = true
-            arrow.autoresizingMask = [.minXMargin, .height]
-            arrow.image = arrowImage
-            arrow.imageAlignment = .alignCenter
-            arrow.imageScaling = .scaleNone
-            arrow.toolTip = Self.collapsedToolTip
-            button.addSubview(arrow)
-            arrowView = arrow
         }
-        statusItem = item
-        positionArrow()
-        return item
+        arrowItem = arrow
+        isCollapsed = false
+        applyAppearance()
     }
 
-    private func restorePositionBackupIfNeeded() {
+    func hide() {
+        backupPosition()
+        if let spacerItem {
+            NSStatusBar.system.removeStatusItem(spacerItem)
+        }
+        if let arrowItem {
+            NSStatusBar.system.removeStatusItem(arrowItem)
+        }
+        spacerItem = nil
+        arrowItem = nil
+        isHighlighted = false
+        isCollapsed = false
+    }
+
+    func expand(animated: Bool) {
+        isCollapsed = false
+        applyAppearance()
+        backupPosition()
+    }
+
+    @discardableResult
+    func collapse(animated: Bool) -> Bool {
+        if let spacerFrame = spacerItem?.button?.window?.frame,
+           let arrowFrame = arrowItem?.button?.window?.frame,
+           arrowFrame.minX < spacerFrame.minX {
+            return false
+        }
+        backupPosition()
+        isCollapsed = true
+        applyAppearance()
+        return true
+    }
+
+    func setHighlighted(_ highlighted: Bool) {
+        isHighlighted = highlighted
+        applyAppearance()
+    }
+
+    func backupPosition() {
+        backup(item: spacerItem, systemKey: Self.spacerPositionKey, backupKey: Self.spacerBackupKey, onlyWhenNarrow: true)
+        backup(item: arrowItem, systemKey: Self.arrowPositionKey, backupKey: Self.arrowBackupKey, onlyWhenNarrow: false)
+    }
+
+    private func backup(item: NSStatusItem?, systemKey: String, backupKey: String, onlyWhenNarrow: Bool) {
         let defaults = UserDefaults.standard
-        if defaults.object(forKey: Self.preferredPositionKey) == nil,
-           let backup = defaults.object(forKey: Self.backupPositionKey) {
-            defaults.set(backup, forKey: Self.preferredPositionKey)
+        if let position = defaults.object(forKey: systemKey) {
+            defaults.set(position, forKey: backupKey)
+            return
         }
+        guard let item,
+              let window = item.button?.window,
+              let screen = window.screen,
+              window.frame.width > 0,
+              !onlyWhenNarrow || window.frame.width < 100 else {
+            return
+        }
+        defaults.set(Double(screen.frame.maxX - window.frame.minX), forKey: backupKey)
     }
 
-    private func positionArrow() {
-        guard let button = statusItem?.button, let arrowView else { return }
-        let rotation = arrowView.frameCenterRotation
-        let height = button.bounds.height > 0 ? button.bounds.height : Self.defaultHeight
-        arrowView.frameCenterRotation = 0
-        arrowView.frame = NSRect(
-            x: button.bounds.width - Self.expandedLength,
-            y: 0,
-            width: Self.expandedLength,
-            height: height
-        )
-        arrowView.frameCenterRotation = rotation
-    }
-
-    private func setArrowRotation(_ angle: CGFloat, animated: Bool) {
-        guard let arrowView else { return }
-        let shouldAnimate = animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        if shouldAnimate && abs(arrowView.frameCenterRotation - angle) > 0.01 {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = Self.rotationDuration
-                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                arrowView.animator().frameCenterRotation = angle
+    private func applyAppearance() {
+        if let spacerItem {
+            if isCollapsed {
+                spacerItem.length = MenuBarGeometry.collapsedLength(
+                    screenWidths: NSScreen.screens.map { $0.frame.width }
+                )
+                spacerItem.button?.image = nil
+            } else {
+                spacerItem.length = 0
+                spacerItem.button?.image = nil
             }
-        } else {
-            arrowView.frameCenterRotation = angle
+        }
+        if let button = arrowItem?.button {
+            button.image = isCollapsed ? leftArrowImage : rightArrowImage
+            button.toolTip = isCollapsed ? Self.collapsedToolTip : Self.expandedToolTip
+            button.contentTintColor = isHighlighted ? .controlAccentColor : nil
         }
     }
 
     @objc private func handleClick() {
-        guard let button = statusItem?.button,
-              let arrowView,
-              !arrowView.isHidden,
-              let event = NSApp.currentEvent else {
-            return
-        }
-        let pointInButton = button.convert(event.locationInWindow, from: nil)
-        let arrowFrameInButton = button.convert(arrowView.bounds, from: arrowView)
-        guard arrowFrameInButton.contains(pointInButton) else {
-            return
-        }
         onClick?()
     }
 
-    private static func makeArrowImage() -> NSImage? {
+    private static func makeArrowImage(_ name: String) -> NSImage? {
         let config = NSImage.SymbolConfiguration(pointSize: 16, weight: .semibold)
-        let image = NSImage(
-            systemSymbolName: "chevron.compact.left",
-            accessibilityDescription: nil
-        )?.withSymbolConfiguration(config)
+        let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(config)
         image?.isTemplate = true
         return image
-    }
-}
-
-@MainActor
-private final class ArrowImageView: NSImageView {
-    override var isHighlighted: Bool {
-        didSet { updateTint() }
-    }
-
-    override var allowsVibrancy: Bool { false }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        updateTint()
-    }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        updateTint()
-    }
-
-    private func updateTint() {
-        if isHighlighted {
-            contentTintColor = .controlAccentColor
-            return
-        }
-        let match = effectiveAppearance.bestMatch(from: [.darkAqua, .vibrantDark, .aqua, .vibrantLight])
-        let isDark = match == .darkAqua || match == .vibrantDark
-        contentTintColor = isDark ? .white : .black
     }
 }

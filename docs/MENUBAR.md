@@ -4,6 +4,8 @@ Reemplaza a **Hidden Bar**: oculta los íconos de la barra de menús que el usua
 
 > **Versión 1.2.2 (pedido del usuario):** en la 1.2.0 el botón era el mayordomo y el límite entre zonas, una línea aparte. Al usuario no le gustó tener que usar el mayordomo y quería poder ocultarlo. Desde la 1.2.2 hay **un solo ítem, la flecha**, que es a la vez el botón y el límite; el mayordomo vuelve a abrir siempre su menú y se puede ocultar como cualquier ícono.
 
+> **Versión 1.2.6 (corrección, encontrada por el usuario):** la flecha dibujada dentro del ítem estirado nunca se vio: macOS 26 no dibuja los ítems más anchos que la pantalla (en `CGWindowListCopyWindowInfo` con `.optionOnScreenOnly` ese ítem no aparece) y solo se veía con ⌘, cuando el ítem se achicaba. Desde la 1.2.6 son **dos ítems**, como Hidden Bar e Ice: la **flecha** (`menubar.arrow`, `variableLength`, la imagen del botón la dibuja la barra como cualquier ícono, sin subvistas) y un **espaciador** invisible pegado a su izquierda (`menubar.separator`, el nombre de antes, así conserva el lugar del usuario) que mide 0 pt desplegado y `collapsedLength` plegado. La flecha nueva se crea con la posición guardada del espaciador menos 1, para quedar justo a su derecha. La flecha cambia entre `chevron.compact.left` y `chevron.compact.right` sin girar. Con ⌘ la flecha se pinta de color de acento; no se muestra ninguna línea (el usuario no la quiere). Si la flecha queda a la izquierda del espaciador, no se pliega. Apagar la función quita los dos ítems con `removeStatusItem` después de respaldar las posiciones (`menuBar.arrowPosition` y `menuBar.toggleArrowPosition`), que se reponen al volver a crearlos. Las secciones 3 y 3.1 describen el diseño anterior.
+
 ## 1. Decisiones fijas
 
 | Tema | Decisión |

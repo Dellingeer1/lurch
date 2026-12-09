@@ -155,7 +155,7 @@ Reemplaza a **Hidden Bar**: oculta los íconos de la barra de menús que no nece
 
 Con la función encendida:
 
-- **Clic en la flecha:** un clic muestra u oculta los íconos que están a su izquierda. Apunta a la izquierda cuando están ocultos y a la derecha cuando están a la vista, y gira al cambiar (cambia de dirección sin girar si tienes activado **Reducir movimiento**). El ícono de Lurch sigue abriendo su menú con cualquier clic.
+- **Clic en la flecha:** un clic muestra u oculta los íconos que están a su izquierda. Apunta a la izquierda cuando están ocultos y a la derecha cuando están a la vista, y cambia de dirección al hacer clic. El ícono de Lurch sigue abriendo su menú con cualquier clic.
 - **Cómo elegir qué se oculta:**
   1. Al encenderla aparece la flecha (la primera vez macOS la coloca a la izquierda de todos los íconos, así que al principio no se oculta nada).
   2. Mantén **`⌘`** (sin `⇧`, `⌥` ni `⌃`) con el mouse sobre la barra de menús: se muestran todos los íconos, la flecha se pinta del color de acento y debajo aparece la guía con **"Ocultos"** a la izquierda (o **"← Arrastra aquí para ocultar"** si todavía no hay ninguno) y **"Siempre visibles"** a la derecha. *(Esta guía requiere el permiso de Accesibilidad; si falta, el clic en la flecha funciona igual.)*

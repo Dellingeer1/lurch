@@ -130,7 +130,10 @@ public final class MenuBarTool {
 
     private func collapse(animated: Bool) {
         cancelAutoHide()
-        separator.collapse(animated: animated)
+        guard separator.collapse(animated: animated) else {
+            logger.info("No se ocultan íconos: la flecha quedó a la izquierda del límite")
+            return
+        }
         if isExpanded {
             isExpanded = false
             logger.info("Íconos ocultos")
