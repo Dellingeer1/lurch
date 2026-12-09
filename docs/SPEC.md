@@ -585,6 +585,7 @@ Hasta la fase 11, actualizar exigía clonar el repositorio y correr `./scripts/i
 ### 17.1 De dónde salen las versiones
 - Repositorio público `Dellingeer1/lurch`. Cada versión es una **release** de GitHub con etiqueta `v<versión>` (por ejemplo `v1.1.0`) y un adjunto **`Lurch-<versión>.zip`** con `Lurch.app` en la raíz, firmado con el certificado estable de la sección 10.2.
 - La app consulta `https://api.github.com/repos/Dellingeer1/lurch/releases/latest` (GitHub ya excluye borradores y versiones previas). Cabeceras: `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28` y `User-Agent: Lurch/<versión>`. Sin token ni datos del usuario.
+- **Sin rastros en disco:** la consulta y la descarga usan una sesión propia `URLSession(configuration: .ephemeral)`, no `URLSession.shared`. Así no se guarda caché de respuestas ni cookies: no se crean `~/Library/Caches/io.github.dellingeer1.lurch/` (`Cache.db`, `fsCachedData`) ni `~/Library/HTTPStorages/io.github.dellingeer1.lurch/`, y cada revisión lee la release más reciente. Corrección del 2026-12-08: hasta la 1.2.x se usaba `URLSession.shared` y quedaban esas carpetas (sección 17.10).
 - La versión instalada es `CFBundleShortVersionString`. `Resources/Info.plist` pasa a **1.1.0** (`CFBundleShortVersionString` y `CFBundleVersion`).
 
 ### 17.2 Lógica pura (`UpdatesCore`, probada en `CoreChecks`)
@@ -650,7 +651,7 @@ Hasta la fase 11, actualizar exigía clonar el repositorio y correr `./scripts/i
 Lo ejecuta solo el dueño del repositorio (los agentes tienen prohibido ejecutarlo). Uso: `./scripts/release.sh`, sin argumentos; la versión sale de `Resources/Info.plist`.
 1. **Comprobaciones** (si alguna falla, se detiene sin publicar nada): `CFBundleShortVersionString` y `CFBundleVersion` iguales; árbol de git limpio; rama `main`; `HEAD` igual a `origin/main` (después de `git fetch`); la etiqueta `v<versión>` no existe ni en local ni en `origin`; existe `docs/releases/<versión>.md` (las notas); `gh auth status` correcto.
 2. **Compilar y firmar:** `scripts/build.sh` y luego `codesign --force --sign "$SIGN_IDENTITY"` (por defecto `Dellingeer`), **sin** recurrir a ad-hoc: si la identidad no existe, se detiene. Verifica con `codesign --verify --strict`.
-3. **Empaquetar:** `ditto -c -k --sequesterRsrc --keepParent "build/Lurch.app" "build/release/Lurch-<versión>.zip"` e imprime su SHA-256.
+3. **Empaquetar:** borra los zips anteriores de `build/release/` (`Lurch-*.zip`, para que la carpeta no crezca con cada versión: las versiones publicadas ya están en GitHub), luego `ditto -c -k --sequesterRsrc --keepParent "build/Lurch.app" "build/release/Lurch-<versión>.zip"` e imprime su SHA-256.
 4. **Publicar:** `gh release create "v<versión>" <zip> --repo "${RELEASE_REPO:-Dellingeer1/lurch}" --target "$(git rev-parse HEAD)" --title "Lurch <versión>" --notes-file docs/releases/<versión>.md` y después `git fetch --tags`.
 5. Imprime la URL de la release.
 
@@ -658,6 +659,22 @@ Lo ejecuta solo el dueño del repositorio (los agentes tienen prohibido ejecutar
 - Bajar `Lurch-<versión>.zip` de la página de releases, abrirlo y mover `Lurch.app` a **Aplicaciones**.
 - La app no está notarizada por Apple (eso requiere una cuenta de desarrollador paga), así que la primera vez macOS la bloquea: hay que ir a **Configuración del Sistema → Privacidad y seguridad** y pulsar **"Abrir igualmente"**. Solo la primera vez; las actualizaciones posteriores no lo piden.
 - La reasignación de **fn+F4** (sección 12) solo la instala `scripts/install.sh`. Con la app bajada de GitHub, el resto funciona igual.
+
+### 17.10 Limpieza de restos de versiones anteriores
+Lo pidió el usuario el 2026-12-08: que al instalar una versión nueva se limpien los archivos que dejaban las anteriores.
+- **Regla:** si una versión deja de usar un archivo o una carpeta que creaban versiones anteriores, la versión nueva los borra al arrancar. Cada caso se anota en la lista de abajo, con la versión que lo dejó de crear.
+- **Cuándo:** en cada arranque de la app, al crear `UpdatesTool` (en su `init`, no en `start()`, que no se llama si "Buscar actualizaciones automáticamente" está apagado). Vale para la instalación con el actualizador y con `scripts/install.sh`. Corre en segundo plano con prioridad `.utility`. Si no hay nada, solo cuesta comprobar que no existe. Solo se borran rutas exactas de la lista, dentro de la carpeta personal; nunca se recorren carpetas ni se usan comodines.
+- **Lista:**
+
+  | Ruta | Qué era | Deja de crearse en |
+  |---|---|---|
+  | `~/Library/Caches/io.github.dellingeer1.lurch/Cache.db`, `Cache.db-shm`, `Cache.db-wal` y `fsCachedData/` | Caché de respuestas de `URLSession.shared` (17.1) | la versión que incluya esta corrección |
+  | `~/Library/HTTPStorages/io.github.dellingeer1.lurch/` | Cookies y almacenamiento HTTP de `URLSession.shared` | la misma |
+
+  Después de borrar lo de `Caches/io.github.dellingeer1.lurch/`, esa carpeta se borra solo si quedó vacía (otros frameworks del sistema podrían usarla).
+- **Log** (categoría `updates`): "Restos de versiones anteriores borrados: N" solo si borró algo, y el error si alguno no se pudo borrar (sin alerta; se reintenta en el próximo arranque).
+- `scripts/uninstall.sh --purge` también borra `~/Library/Caches/io.github.dellingeer1.lurch/` y `~/Library/HTTPStorages/io.github.dellingeer1.lurch/` enteras.
+- Los restos del nombre viejo "Spotlight Light" (sección 18) **no** entran en la lista: solo existían en la Mac del autor y se borraron a mano el 2026-12-08.
 
 ## 18. Nombre: Lurch (fase 12)
 

@@ -38,6 +38,8 @@ Cuando hay una versión nueva:
 
 Al pulsar **Instalar y reiniciar**, la app descarga el `.zip`, descomprime el paquete, comprueba que el identificador, la versión y la firma de código coincidan exactamente con la app en ejecución, reemplaza la app y se reinicia sola.
 
+El actualizador consulta GitHub sin guardar caché ni cookies en disco y, en cada arranque —aunque la revisión automática esté apagada—, Lurch borra los restos que dejaban versiones anteriores (hoy, la caché de red en `~/Library/Caches/io.github.dellingeer1.lurch/` y `~/Library/HTTPStorages/io.github.dellingeer1.lurch/`).
+
 **Si macOS pide el permiso de "Gestión de apps":** cuando la app se descargó con el navegador, macOS puede impedir que se reemplace a sí misma al actualizar. Si ocurre, Ajustes muestra el aviso con el botón **Abrir Gestión de apps…**: activa `Lurch` en **Configuración del Sistema → Privacidad y seguridad → Gestión de apps** y pulsa **Reintentar**.
 
 ## Uso
@@ -276,7 +278,7 @@ Con firma ad-hoc (`codesign --sign -`), cada compilación cambia la identidad de
 
 Cierra la app, quita el registro de inicio de sesión ejecutando `--unregister-login-item` sobre la copia instalada, elimina el LaunchAgent de `fn+F4` y limpia la reasignación de `hidutil` si coincide con la nuestra (solo cuando `INSTALL_DIR` es `~/Applications` o `/Applications`), y elimina `~/Applications/Lurch.app` (respeta `INSTALL_DIR` si se usó uno distinto).
 
-Por defecto conserva los datos de aprendizaje y el historial del portapapeles en `~/Library/Application Support/Lurch/`. Para borrar también esa carpeta y las preferencias:
+Por defecto conserva los datos de aprendizaje y el historial del portapapeles en `~/Library/Application Support/Lurch/`. Para borrar también esa carpeta, las preferencias y las dos carpetas de caché (`~/Library/Caches/io.github.dellingeer1.lurch/` y `~/Library/HTTPStorages/io.github.dellingeer1.lurch/`):
 
 ```zsh
 ./scripts/uninstall.sh --purge
@@ -390,7 +392,7 @@ Reservado para quien mantiene el repositorio: usa [scripts/release.sh](scripts/r
 
 1. **Comprobaciones previas:** verifica que `CFBundleShortVersionString` y `CFBundleVersion` existan y coincidan, que el árbol de git esté limpio, estar en la rama `main` igualada con `origin/main` tras `git fetch origin`, que la etiqueta `v<versión>` no exista ni en local ni en `origin`, que exista `docs/releases/<versión>.md` y que `gh auth status` esté autenticado.
 2. **Compilación y firma:** ejecuta `./scripts/build.sh`, firma con `SIGN_IDENTITY` (por defecto `Dellingeer`, sin fallback a ad-hoc) y valida con `codesign --verify --strict`.
-3. **Empaquetado:** genera `build/release/Lurch-<versión>.zip` con `ditto -c -k --sequesterRsrc --keepParent` e imprime su SHA-256.
+3. **Empaquetado:** borra los zips de versiones anteriores de `build/release/` (`Lurch-*.zip`), genera `build/release/Lurch-<versión>.zip` con `ditto -c -k --sequesterRsrc --keepParent` e imprime su SHA-256.
 4. **Publicación:** crea la release en GitHub (`gh release create`) en `RELEASE_REPO` (por defecto `Dellingeer1/lurch`) adjuntando el `.zip` y usando `docs/releases/<versión>.md` como notas, y ejecuta `git fetch --tags`.
 
 ## Solución de problemas

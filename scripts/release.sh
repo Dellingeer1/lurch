@@ -77,7 +77,8 @@ fi
 codesign --verify --strict "$APP_DIR"
 
 mkdir -p "$RELEASE_DIR"
-rm -f "$ZIP_PATH"
+rm -f "$RELEASE_DIR"/Lurch-*.zip
+echo "Zips anteriores borrados de build/release"
 ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" "$ZIP_PATH"
 
 echo "SHA-256:"

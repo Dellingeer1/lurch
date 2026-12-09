@@ -19,6 +19,8 @@ APP_NAME="Lurch.app"
 TARGET_APP="$INSTALL_DIR/$APP_NAME"
 TARGET_BIN="$TARGET_APP/Contents/MacOS/Lurch"
 SUPPORT_DIR="$HOME/Library/Application Support/Lurch"
+CACHE_DIR="$HOME/Library/Caches/io.github.dellingeer1.lurch"
+HTTP_STORAGE_DIR="$HOME/Library/HTTPStorages/io.github.dellingeer1.lurch"
 KEYMAP_PLIST="$HOME/Library/LaunchAgents/io.github.dellingeer1.lurch.keymap.plist"
 
 resolve_dir() {
@@ -116,6 +118,18 @@ if [ "$PURGE" = true ]; then
         echo "Ajustes eliminados: io.github.dellingeer1.lurch"
     else
         echo "No existían ajustes para: io.github.dellingeer1.lurch"
+    fi
+    if [ -d "$CACHE_DIR" ]; then
+        rm -rf "$CACHE_DIR"
+        echo "Eliminado: $CACHE_DIR"
+    else
+        echo "No existía: $CACHE_DIR"
+    fi
+    if [ -d "$HTTP_STORAGE_DIR" ]; then
+        rm -rf "$HTTP_STORAGE_DIR"
+        echo "Eliminado: $HTTP_STORAGE_DIR"
+    else
+        echo "No existía: $HTTP_STORAGE_DIR"
     fi
 else
     echo "Datos conservados en: $SUPPORT_DIR (usa --purge para borrarlos)"

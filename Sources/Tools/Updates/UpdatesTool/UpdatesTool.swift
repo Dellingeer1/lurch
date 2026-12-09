@@ -27,6 +27,8 @@ public final class UpdatesTool {
         string: "https://api.github.com/repos/Dellingeer1/lurch/releases/latest"
     )!
 
+    private nonisolated static let session = URLSession(configuration: .ephemeral)
+
     private enum Keys {
         static let lastSuccessfulCheck = "updates.lastSuccessfulCheck"
         static let justInstalledVersion = "updates.justInstalledVersion"
@@ -77,6 +79,8 @@ public final class UpdatesTool {
             let lastChecked = defaults.object(forKey: Keys.lastSuccessfulCheck) as? Date
             self.state = .idle(lastChecked: lastChecked)
         }
+
+        scheduleLegacyCleanup()
     }
 
     public func start() {
@@ -160,6 +164,16 @@ public final class UpdatesTool {
         guard state != newState else { return }
         state = newState
         onStateChange?(newState)
+    }
+
+    private func scheduleLegacyCleanup() {
+        guard let bundleID = Bundle.main.bundleIdentifier, !bundleID.isEmpty else {
+            return
+        }
+        let logger = self.logger
+        Task.detached(priority: .utility) {
+            Self.cleanLegacyArtifacts(bundleID: bundleID, logger: logger)
+        }
     }
 
     private func scheduleAutoCheck(reason: String) {
@@ -392,7 +406,7 @@ public final class UpdatesTool {
             let versionLabel = currentVersion.isEmpty ? "0.0.0" : currentVersion
             request.setValue("Lurch/\(versionLabel)", forHTTPHeaderField: "User-Agent")
 
-            let (responseData, response) = try await URLSession.shared.data(for: request)
+            let (responseData, response) = try await session.data(for: request)
             guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
                 let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
                 throw FetchError.httpStatus(statusCode)
@@ -421,7 +435,7 @@ public final class UpdatesTool {
         let versionLabel = currentVersion.isEmpty ? "0.0.0" : currentVersion
         request.setValue("Lurch/\(versionLabel)", forHTTPHeaderField: "User-Agent")
 
-        let (tempFileURL, response) = try await URLSession.shared.download(for: request)
+        let (tempFileURL, response) = try await session.download(for: request)
         guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
             try? FileManager.default.removeItem(at: tempFileURL)
             let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
@@ -572,5 +586,53 @@ public final class UpdatesTool {
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()
+    }
+
+    private nonisolated static func cleanLegacyArtifacts(bundleID: String, logger: Logger) {
+        let fileManager = FileManager.default
+        var removedCount = 0
+
+        func removeIfPresent(_ url: URL) {
+            guard fileManager.fileExists(atPath: url.path) else { return }
+            do {
+                try fileManager.removeItem(at: url)
+                removedCount += 1
+            } catch let error as CocoaError where error.code == .fileNoSuchFile {
+                return
+            } catch {
+                logger.error("No se pudo borrar \(url.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            }
+        }
+
+        if let cachesBase = fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first {
+            let cachesDir = cachesBase.appendingPathComponent(bundleID, isDirectory: true)
+            removeIfPresent(cachesDir.appendingPathComponent("Cache.db", isDirectory: false))
+            removeIfPresent(cachesDir.appendingPathComponent("Cache.db-shm", isDirectory: false))
+            removeIfPresent(cachesDir.appendingPathComponent("Cache.db-wal", isDirectory: false))
+            removeIfPresent(cachesDir.appendingPathComponent("fsCachedData", isDirectory: true))
+
+            if fileManager.fileExists(atPath: cachesDir.path) {
+                if rmdir(cachesDir.path) == 0 {
+                    removedCount += 1
+                } else {
+                    let code = errno
+                    if code != ENOENT && code != ENOTEMPTY && code != EEXIST && code != ENOTDIR {
+                        let message = String(cString: strerror(code))
+                        logger.error("No se pudo borrar \(cachesDir.path, privacy: .public): \(message, privacy: .public)")
+                    }
+                }
+            }
+        }
+
+        if let libraryBase = fileManager.urls(for: .libraryDirectory, in: .userDomainMask).first {
+            let httpStorageDir = libraryBase
+                .appendingPathComponent("HTTPStorages", isDirectory: true)
+                .appendingPathComponent(bundleID, isDirectory: true)
+            removeIfPresent(httpStorageDir)
+        }
+
+        if removedCount > 0 {
+            logger.info("Restos de versiones anteriores borrados: \(removedCount)")
+        }
     }
 }
