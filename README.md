@@ -4,7 +4,7 @@
 
 Lleva el nombre de Lurch, el mayordomo de los Locos Addams, a tono con el ícono. Es una app de código abierto (licencia MIT) para macOS que corre en segundo plano (sin ícono en el Dock y con un ícono en la barra de menús —monóculo, bigote y pajarita—) y reúne varias herramientas en Swift 6 y AppKit, sin dependencias externas:
 
-- **Búsqueda y cuadrícula de apps** (reemplazo del buscador de Alfred): `⌘Space` abre un panel flotante en el centro de la pantalla donde escribes para abrir apps, archivos y carpetas al instante, o eliges entre tus apps en cuadrícula cuando el campo está vacío. Usa un catálogo en memoria para apps, el índice de Spotlight (`MDQuery`) para archivos (sin indexador propio) y aprende qué eliges para cada consulta.
+- **Búsqueda y cuadrícula de apps** (reemplazo del buscador de Alfred): `⌘Space` abre un panel flotante en el centro de la pantalla donde escribes para abrir apps, archivos y carpetas al instante, o eliges entre tus apps en cuadrícula cuando el campo está vacío. Usa un catálogo en memoria para apps, el índice de Spotlight (`MDQuery`) para archivos (sin indexador propio) y aprende qué eliges para cada consulta. Con `g <texto>` busca en Google y con `c <texto>` le pregunta a Claude, en el navegador por defecto.
 - **Gestión de ventanas** (reemplazo de Rectangle): atajos `⌃⌥` y arrastre a bordes o esquinas para acomodar ventanas en mitades, cuartos y pantalla maximizada.
 - **Historial del portapapeles** (`⌘⇧V`): guarda los textos, imágenes y archivos que copias para buscarlos al instante con vista previa y pegarlos directo en la app donde estabas.
 - **Íconos de la barra de menús** (reemplazo de Hidden Bar): oculta los íconos de la barra que no necesitas ver siempre y muéstralos con un clic en una flecha propia; mantén `⌘` sobre la barra para elegir cuáles se ocultan *(opcional, apagado por defecto en Ajustes)*.
@@ -59,6 +59,18 @@ Con el campo vacío, debajo de la barra aparecen tus apps en cuadrícula: arriba
 | `⌘↩` / `⌘C` | Muestra la app en Finder / copia su ruta |
 | `⌘1`…`⌘6` | Abre la frecuente 1 a 6 |
 | Clic | Abre la app |
+
+#### Búsquedas web (g y c)
+
+| Escribes | Se abre en el navegador por defecto |
+|---|---|
+| `g <texto>` | `https://www.google.com/search?q=<texto>` |
+| `c <texto>` | `https://claude.ai/new?q=<texto>` |
+
+- La letra (`g` o `c`, sin distinguir mayúsculas) debe ir seguida de un espacio y texto; `gmail`, `go test` o `calendario` siguen siendo búsquedas normales.
+- El panel muestra una sola fila ("Buscar en Google «…»" / "Preguntar a Claude «…»") con el ícono del navegador por defecto y "Se abre en <navegador>", sin buscar apps ni archivos.
+- `↩`, `⌘1` o doble clic la abren en el navegador (`⌘↩` hace lo mismo); `⌘C` copia el enlace. No se guardan en el aprendizaje de la búsqueda.
+- En Claude, `claude.ai` deja la pregunta escrita en un chat nuevo; si no la envía sola, se envía con `↩` en el navegador.
 
 #### Atajos y mouse (resultados)
 
@@ -294,6 +306,7 @@ Puedes probar la app compilada con `open`:
 ```zsh
 open "build/Lurch.app" --args --show
 open "build/Lurch.app" --args --show --debug --query "saf"
+open "build/Lurch.app" --args --show --query "g hola"
 ```
 
 - `--show`: abre el panel de búsqueda al arrancar y **no** abre los Ajustes (se ignora si la búsqueda está desactivada en Ajustes). Si `⌘Space` está ocupado, solo registra el error en el log y continúa sin mostrar la alerta modal.

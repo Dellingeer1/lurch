@@ -240,6 +240,7 @@ Con el mouse: clic selecciona, doble clic abre.
 11. **Barra de menús, arranque y Ajustes completos:** sección 16 y la sección 15 reescrita.
 12. **Actualizaciones y publicación:** sección 17. Con esto sale la versión 1.1.0, la primera pública y de código abierto.
 13. **Íconos de la barra de menús:** `docs/MENUBAR.md`. Reemplaza a Hidden Bar. Sale en la versión 1.2.0; en la 1.2.2 el botón pasa del mayordomo a una flecha propia.
+14. **Búsquedas web (`g` y `c`):** sección 19.
 
 Estado: la fase 3 está hecha. Faltan tres correcciones del motor (fase 3.1): importar `filecache` de Alfred (6.1), las excepciones de la penalización por `Library` (6) y la política de carga de elementos conocidos (5.5).
 
@@ -682,3 +683,59 @@ Antes de publicar la primera versión, el usuario renombró la app a **Lurch**, 
 - **Lo que no cambia:** las claves de `UserDefaults`, las categorías de log, los ids de atajos de Carbon, el ícono y la versión (1.1.0).
 - **Sin código de migración:** la app no busca datos de "Spotlight Light". La única instalación anterior era la del autor, y su migración se hace una sola vez a mano: se quita el login item viejo, se borran `~/Applications/Spotlight Light.app` y el LaunchAgent `local.spotlight-light.keymap`, y se copian el dominio de ajustes y la carpeta de datos a los nombres nuevos.
 - Las secciones anteriores conservan "Spotlight Light" solo donde cuentan historia (por ejemplo, avisos que macOS mostró con ese nombre). Todo lo que describe el comportamiento actual usa Lurch.
+
+## 19. Búsquedas web: `g` y `c` (fase 14)
+
+Lo pidió el usuario el 2026-12-08, como las búsquedas web de Alfred: una letra sola al principio de la consulta manda lo que sigue al navegador por defecto.
+
+### 19.1 Palabras clave
+| Escribes | Se abre en el navegador por defecto |
+|---|---|
+| `g <texto>` | `https://www.google.com/search?q=<texto>` |
+| `c <texto>` | `https://claude.ai/new?q=<texto>` |
+
+- La palabra clave es el **primer token** de la consulta, sin distinguir mayúsculas (`g` o `G`), y tiene que ir **seguida de un espacio y de texto**. Se ignoran los espacios al principio y al final.
+  - Son búsquedas web: `g hola`, `G hola mundo`, `  c ¿qué es Swift?  `.
+  - **No** lo son, y siguen siendo búsquedas normales: `g`, `g ` (sin texto), `gmail`, `go test`, `google maps`, `c`, `calendario`.
+- El texto se manda **tal como se escribió** (con mayúsculas, tildes y espacios internos), sin normalizar.
+- **Codificación:** todo carácter fuera de `A–Z a–z 0–9 - . _ ~` se codifica en UTF-8 con `%XX`, y el espacio pasa a ser `%20`. No sirve `URLComponents.queryItems`, porque deja `+` sin codificar y Google lo lee como espacio: `c++` tiene que llegar como `c%2B%2B`.
+- **Claude:** `claude.ai/new?q=` deja la pregunta escrita en un chat nuevo. Que además la envíe sola depende de claude.ai, no de Lurch; si solo la deja escrita, se envía con ↩ en el navegador. Se usa siempre el navegador, aunque esté instalada la app de escritorio de Claude.
+- La lista de palabras clave es fija, en `SearchCore`. No se edita desde Ajustes.
+
+### 19.2 Resultados
+- Cuando la consulta es una búsqueda web, la lista muestra **solo una fila**, la de la búsqueda web: no se rankean apps ni archivos y **no se consulta Spotlight**. El resultado es final al instante (sección 4, "Altura estable"), así que el panel queda con una fila.
+- Mientras la consulta siga siendo una búsqueda web, los re-rankeos diferidos (refresco de apps, elementos conocidos) **no** reemplazan esa fila.
+- Al borrar hasta volver a `g ` o `g`, vuelve la búsqueda normal.
+- **Fila:**
+  - título: `Buscar en Google «<texto>»` o `Preguntar a Claude «<texto>»`, truncado al final;
+  - subtítulo: `Se abre en <navegador>`, con el nombre visible del navegador por defecto (por ejemplo, "Se abre en Brave Browser"), o `Se abre en el navegador` si no se puede saber cuál es;
+  - ícono: el del navegador por defecto (`NSWorkspace.shared.urlForApplication(toOpen:)` con una URL `https`), o el SF Symbol `globe` si no hay. El ícono de la derecha de la barra (el del primer resultado) es el mismo.
+- La fila tiene una **identidad estable por proveedor** (no cambia con cada tecla): la selección no salta y la fila no hace el fade-in de filas nuevas a cada letra. Su título sí se actualiza con cada tecla.
+- No hay autocompletado en línea con una búsqueda web.
+
+### 19.3 Teclado y mouse (fila de búsqueda web)
+| Tecla | Acción |
+|---|---|
+| ↩, doble clic o ⌘1 | Oculta el panel y abre la URL con `NSWorkspace.shared.open(url)`, es decir, en el navegador por defecto |
+| ⌘↩ | Lo mismo que ↩ (no hay nada que mostrar en Finder) |
+| ⌘C (sin texto seleccionado en el campo) | Copia la URL |
+
+- Las búsquedas web **no** se registran en el aprendizaje (`UsageStore`, sección 6.1): no son rutas.
+- Si `open` devuelve `false`, se registra el error en el log.
+
+### 19.4 Código
+- `SearchCore/WebSearch.swift` (sin AppKit): el proveedor (`google`, `claude`), la petición (proveedor, texto y URL), `parse(_:)` de la consulta cruda (devuelve `nil` si no es una búsqueda web), la construcción de la URL con la codificación de 19.1 y el título de la fila.
+- `SearchCandidate` suma un campo opcional para la búsqueda web, con valor `nil` por defecto en el `init`, como pide la sección 8. Las apps y los archivos no cambian.
+- `SearchController.updateQuery` decide la búsqueda web antes que nada, en un solo lugar; `SearchTool` abre la URL; `ResultRowView` y la barra pintan el ícono y el subtítulo de 19.2.
+- **Logs** (categoría `search`): con `--debug`, "Búsqueda web: google (N caracteres)" al abrirla. **Nunca** el texto buscado.
+- **Rendimiento:** detectar la búsqueda web es leer el primer token; la fase instantánea sigue por debajo de 8 ms (sección 9).
+
+### 19.5 Pruebas
+- **Automáticas** (`CoreChecks`, en `SearchChecks.swift`):
+  - detecta `g` y `c` en mayúsculas y minúsculas, con espacios al principio, al final y repetidos entre la palabra clave y el texto; el texto conserva mayúsculas, tildes y espacios internos;
+  - no detecta `""`, `g`, `g `, `gmail`, `go test`, `google maps`, `c`, `calendario` ni `x hola`;
+  - URLs exactas: `g hola mundo` → `https://www.google.com/search?q=hola%20mundo`; `g c++ & go #1` → `…?q=c%2B%2B%20%26%20go%20%231`; `c ¿qué es?` → `https://claude.ai/new?q=%C2%BFqu%C3%A9%20es%3F`;
+  - títulos `Buscar en Google «hola»` y `Preguntar a Claude «hola»`;
+  - la identidad de la fila es la misma para `g ho` y `g hola`, y distinta entre `g hola` y `c hola`.
+- **Prohibido en pruebas automáticas:** abrir el navegador o cualquier URL, simular teclas y mandar preguntas a Claude. Para ver la fila: `open build/Lurch.app --args --show --query "g hola"`.
+- **Las pruebas de verdad las hace el usuario:** `g` y `c` con ↩, ⌘1 y doble clic; ⌘C copia la URL; borrar hasta `g` vuelve a la búsqueda normal; con otro navegador por defecto cambian el ícono y el subtítulo.

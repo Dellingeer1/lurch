@@ -198,6 +198,10 @@ public final class SearchTool: NSObject, NSWindowDelegate {
     }
 
     private func openCandidate(_ candidate: SearchCandidate) {
+        if let webSearch = candidate.webSearch {
+            openWebSearch(webSearch)
+            return
+        }
         searchController.recordSelection(for: candidate)
         hidePanel()
         let url = URL(fileURLWithPath: candidate.path)
@@ -205,6 +209,20 @@ public final class SearchTool: NSObject, NSWindowDelegate {
             openApplication(at: url)
         } else {
             NSWorkspace.shared.open(url)
+        }
+    }
+
+    private func openWebSearch(_ webSearch: WebSearchRequest) {
+        hidePanel()
+        if debugMode {
+            logger.info(
+                "Búsqueda web: \(webSearch.provider.rawValue, privacy: .public) (\(webSearch.query.count) caracteres)"
+            )
+        }
+        if !NSWorkspace.shared.open(webSearch.url) {
+            logger.error(
+                "No se pudo abrir la búsqueda web en el navegador (\(webSearch.provider.rawValue, privacy: .public))"
+            )
         }
     }
 
@@ -222,12 +240,23 @@ public final class SearchTool: NSObject, NSWindowDelegate {
     }
 
     private func revealCandidateInFinder(_ candidate: SearchCandidate) {
+        if let webSearch = candidate.webSearch {
+            openWebSearch(webSearch)
+            return
+        }
         searchController.recordSelection(for: candidate)
         hidePanel()
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: candidate.path)])
     }
 
     private func copyCandidatePath(_ candidate: SearchCandidate) {
+        if let webSearch = candidate.webSearch {
+            hidePanel()
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.setString(webSearch.url.absoluteString, forType: .string)
+            return
+        }
         searchController.recordSelection(for: candidate)
         hidePanel()
         let pasteboard = NSPasteboard.general

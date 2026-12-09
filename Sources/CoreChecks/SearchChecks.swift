@@ -548,6 +548,92 @@ func runSearchChecks() {
     check(SpotlightQuery.maxCount(forQueryLength: 4) == 400, "maxCount para 4 caracteres debe ser 400")
     check(SpotlightQuery.maxCount(forQueryLength: 10) == 400, "maxCount para 10 caracteres debe ser 400")
 
+    do {
+        let googleLower = WebSearch.parse("g hola")
+        check(googleLower?.provider == .google, "Debe detectar g minúscula como Google")
+        check(googleLower?.query == "hola", "Debe conservar el texto en g hola")
+
+        let googleUpper = WebSearch.parse("G Hola Mundo")
+        check(googleUpper?.provider == .google, "Debe detectar G mayúscula como Google")
+        check(googleUpper?.query == "Hola Mundo", "Debe conservar mayúsculas en G Hola Mundo")
+
+        let googleSpaces = WebSearch.parse("  g    Hola   Mundo  ")
+        check(googleSpaces?.provider == .google, "Debe ignorar espacios al principio, al final y repetidos tras g")
+        check(googleSpaces?.query == "Hola   Mundo", "Debe conservar espacios internos en el texto")
+
+        let claudeLower = WebSearch.parse("  c ¿qué es Swift?  ")
+        check(claudeLower?.provider == .claude, "Debe detectar c minúscula con espacios externos como Claude")
+        check(claudeLower?.query == "¿qué es Swift?", "Debe conservar tildes y mayúsculas en c")
+
+        let claudeUpper = WebSearch.parse("  C   ¿Qué  es  Swift?  ")
+        check(claudeUpper?.provider == .claude, "Debe detectar C mayúscula con espacios repetidos como Claude")
+        check(claudeUpper?.query == "¿Qué  es  Swift?", "Debe conservar tildes, mayúsculas y espacios internos en C")
+
+        let nonWebQueries = [
+            "",
+            "   ",
+            "g",
+            "g ",
+            "g   ",
+            "gmail",
+            "go test",
+            "google maps",
+            "c",
+            "c ",
+            "calendario",
+            "x hola",
+        ]
+        for query in nonWebQueries {
+            check(WebSearch.parse(query) == nil, "No debe detectar \"\(query)\" como búsqueda web")
+        }
+
+        check(
+            WebSearch.parse("g hola mundo")?.url.absoluteString == "https://www.google.com/search?q=hola%20mundo",
+            "URL exacta para g hola mundo"
+        )
+        check(
+            WebSearch.parse("g c++ & go #1")?.url.absoluteString == "https://www.google.com/search?q=c%2B%2B%20%26%20go%20%231",
+            "URL exacta para g c++ & go #1"
+        )
+        check(
+            WebSearch.parse("c ¿qué es?")?.url.absoluteString == "https://claude.ai/new?q=%C2%BFqu%C3%A9%20es%3F",
+            "URL exacta para c ¿qué es?"
+        )
+        check(
+            WebSearch.parse("g AZaz09-._~")?.url.absoluteString == "https://www.google.com/search?q=AZaz09-._~",
+            "Los caracteres no reservados A-Za-z0-9-._~ no deben codificarse"
+        )
+
+        check(
+            WebSearch.parse("g hola")?.title == "Buscar en Google «hola»",
+            "Título exacto para búsqueda en Google"
+        )
+        check(
+            WebSearch.parse("c hola")?.title == "Preguntar a Claude «hola»",
+            "Título exacto para pregunta a Claude"
+        )
+
+        let reqHo = WebSearch.parse("g ho")
+        let reqHola = WebSearch.parse("g hola")
+        let reqClaude = WebSearch.parse("c hola")
+        check(reqHo != nil && reqHola != nil && reqClaude != nil, "Debe parsear g ho, g hola y c hola")
+        if let reqHo, let reqHola, let reqClaude {
+            let candHo = WebSearch.candidate(for: reqHo)
+            let candHola = WebSearch.candidate(for: reqHola)
+            let candClaude = WebSearch.candidate(for: reqClaude)
+
+            check(candHo.path == candHola.path, "La identidad de la fila debe ser la misma para g ho y g hola")
+            check(candHola.path != candClaude.path, "La identidad de la fila debe ser distinta entre g hola y c hola")
+            check(candHola.name == "Buscar en Google «hola»", "El candidato de Google debe llevar el título de la fila")
+            check(candClaude.name == "Preguntar a Claude «hola»", "El candidato de Claude debe llevar el título de la fila")
+            check(candHola.webSearch == reqHola, "El candidato web debe guardar la petición webSearch")
+            check(!candHola.isApp, "El candidato web no debe marcarse como app")
+        }
+
+        let normalCandidate = SearchCandidate(name: "Safari", fsName: "Safari.app", path: "/Applications/Safari.app", isApp: true)
+        check(normalCandidate.webSearch == nil, "SearchCandidate sin webSearch debe mantener nil por defecto")
+    }
+
     // MARK: - Medición de rendimiento del ranking (1 000 candidatos con caché precalculada)
 
     do {

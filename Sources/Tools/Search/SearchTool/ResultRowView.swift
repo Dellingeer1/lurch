@@ -34,7 +34,18 @@ final class ResultRowView: NSView {
         index: Int,
         homeDirectory: String
     ) {
-        if currentPath != candidate.path {
+        if candidate.webSearch != nil {
+            currentPath = candidate.path
+
+            let browser = DefaultBrowser.presentation()
+            iconView.image = browser.icon
+            titleField.stringValue = candidate.name
+            subtitleField.isHidden = false
+            subtitleField.lineBreakMode = .byTruncatingTail
+            subtitleField.stringValue = browser.subtitle
+            titleCenteredConstraint?.isActive = false
+            titleTopConstraint?.isActive = true
+        } else if currentPath != candidate.path {
             currentPath = candidate.path
 
             let icon = IconCache.shared.icon(forPath: candidate.path)
@@ -49,6 +60,7 @@ final class ResultRowView: NSView {
                 titleCenteredConstraint?.isActive = true
             } else {
                 subtitleField.isHidden = false
+                subtitleField.lineBreakMode = .byTruncatingMiddle
                 subtitleField.stringValue = abbreviatePath(candidate.path, homeDirectory: homeDirectory)
                 titleCenteredConstraint?.isActive = false
                 titleTopConstraint?.isActive = true
@@ -151,5 +163,34 @@ final class ResultRowView: NSView {
             return "~/" + path.dropFirst(homePrefix.count)
         }
         return path
+    }
+}
+
+@MainActor
+enum DefaultBrowser {
+    private static let probeURL = URL(string: "https://example.com")!
+
+    static func icon() -> NSImage? {
+        presentation().icon
+    }
+
+    static func presentation() -> (icon: NSImage?, subtitle: String) {
+        guard let appURL = NSWorkspace.shared.urlForApplication(toOpen: probeURL) else {
+            return (fallbackIcon(), "Se abre en el navegador")
+        }
+        let path = appURL.standardizedFileURL.path
+        let icon = IconCache.shared.icon(forPath: path)
+        let displayName = FileManager.default.displayName(atPath: path)
+        let stripped = displayName.lowercased().hasSuffix(".app")
+            ? String(displayName.dropLast(4))
+            : displayName
+        let visibleName = stripped.isEmpty ? appURL.deletingPathExtension().lastPathComponent : stripped
+        let subtitle = visibleName.isEmpty ? "Se abre en el navegador" : "Se abre en \(visibleName)"
+        return (icon, subtitle)
+    }
+
+    private static func fallbackIcon() -> NSImage? {
+        NSImage(systemSymbolName: "globe", accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 22, weight: .regular))
     }
 }

@@ -8,6 +8,7 @@ public struct SearchCandidate: Sendable, Equatable {
     public let isApp: Bool
     public let lastUsed: Date?
     public let useCount: Int?
+    public let webSearch: WebSearchRequest?
 
     public init(
         name: String,
@@ -15,7 +16,8 @@ public struct SearchCandidate: Sendable, Equatable {
         path: String,
         isApp: Bool,
         lastUsed: Date? = nil,
-        useCount: Int? = nil
+        useCount: Int? = nil,
+        webSearch: WebSearchRequest? = nil
     ) {
         self.name = name
         self.fsName = fsName
@@ -23,6 +25,7 @@ public struct SearchCandidate: Sendable, Equatable {
         self.isApp = isApp
         self.lastUsed = lastUsed
         self.useCount = useCount
+        self.webSearch = webSearch
     }
 }
 

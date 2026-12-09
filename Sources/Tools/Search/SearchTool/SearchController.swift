@@ -41,6 +41,7 @@ final class SearchController {
     private var currentQuery: String = ""
     private var currentQueryStartTime: CFAbsoluteTime = 0
     private var currentQueryIsFinal = true
+    private var isWebSearchActive = false
     private var generation: UInt64 = 0
     private var knownRefreshGeneration: UInt64 = 0
     private var debounceTask: Task<Void, Never>?
@@ -290,6 +291,17 @@ final class SearchController {
         currentQueryStartTime = keystrokeStart
         currentStageAFiles = []
 
+        if let webSearch = WebSearch.parse(rawQuery) {
+            isWebSearchActive = true
+            currentQueryIsFinal = true
+            displayedFiles = []
+            let result = RankedResult(candidate: WebSearch.candidate(for: webSearch), score: 0)
+            onResults?([result], false, true)
+            return
+        }
+
+        isWebSearchActive = false
+
         let trimmed = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let tokens = TextNormalizer.tokens(trimmed)
         guard !tokens.isEmpty else {
@@ -404,6 +416,7 @@ final class SearchController {
 
     /// Registra la elección del usuario con la consulta escrita actual y refresca solo la ruta elegida.
     func recordSelection(for candidate: SearchCandidate) {
+        guard candidate.webSearch == nil else { return }
         let queryWritten = currentQuery
         let normalizedPath = UsageStore.normalizePath(candidate.path)
         usageStore.recordSelection(query: queryWritten, path: normalizedPath)
@@ -437,11 +450,13 @@ final class SearchController {
         debounceTask = nil
         currentQuery = ""
         currentQueryIsFinal = true
+        isWebSearchActive = false
         displayedFiles = []
         currentStageAFiles = []
     }
 
     private func rerankActiveQueryIfNeeded(reason: String) {
+        guard !isWebSearchActive else { return }
         let trimmed = currentQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 

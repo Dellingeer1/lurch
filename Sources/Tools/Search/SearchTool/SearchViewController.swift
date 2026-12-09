@@ -225,7 +225,11 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
                 }
                 let candidate = newResults[row].candidate
                 if cellView.currentPath == candidate.path {
-                    cellView.updateShortcut(index: row)
+                    if candidate.webSearch != nil {
+                        cellView.configure(candidate: candidate, index: row, homeDirectory: self.homeDirectory)
+                    } else {
+                        cellView.updateShortcut(index: row)
+                    }
                 } else {
                     cellView.configure(candidate: candidate, index: row, homeDirectory: self.homeDirectory)
                     if newlyAdded.contains(candidate.path) {
@@ -235,6 +239,20 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
             }
 
             pendingFadeInPaths.removeAll()
+        } else if oldResults.map(\.candidate.name) != newResults.map(\.candidate.name) {
+            let newCount = newResults.count
+            tableView.enumerateAvailableRowViews { [weak self] rowView, row in
+                guard let self,
+                      row >= 0,
+                      row < newCount,
+                      let cellView = rowView.view(atColumn: 0) as? ResultRowView else {
+                    return
+                }
+                let candidate = newResults[row].candidate
+                if candidate.webSearch != nil {
+                    cellView.configure(candidate: candidate, index: row, homeDirectory: self.homeDirectory)
+                }
+            }
         }
 
         updateTopResultIcon(newResults.first?.candidate)
@@ -611,11 +629,12 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
     private func applyInlineAutocompleteIfNeeded() {
         guard lastEditWasInsertion,
               !typedQuery.isEmpty,
-              let firstName = results.first?.candidate.name,
+              let firstCandidate = results.first?.candidate,
+              firstCandidate.webSearch == nil,
               let editor = searchField.currentEditor(),
               let prefixUTF16Length = matchingNormalizedPrefixUTF16Length(
                 typed: typedQuery,
-                candidateName: firstName
+                candidateName: firstCandidate.name
               ) else {
             if completedText != nil {
                 clearInlineAutocompleteRestoringTypedQuery()
@@ -624,6 +643,8 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
             }
             return
         }
+
+        let firstName = firstCandidate.name
 
         let totalUTF16Length = (firstName as NSString).length
         guard totalUTF16Length > prefixUTF16Length else {
@@ -794,8 +815,14 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
             topResultIconView.isHidden = true
             return
         }
-        topResultIconView.image = IconCache.shared.icon(forPath: candidate.path)
-        topResultIconView.isHidden = false
+        if candidate.webSearch != nil {
+            let icon = DefaultBrowser.icon()
+            topResultIconView.image = icon
+            topResultIconView.isHidden = (icon == nil)
+        } else {
+            topResultIconView.image = IconCache.shared.icon(forPath: candidate.path)
+            topResultIconView.isHidden = false
+        }
     }
 
     private func selectedCandidate() -> SearchCandidate? {
