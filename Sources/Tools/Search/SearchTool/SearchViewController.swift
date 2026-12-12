@@ -632,7 +632,7 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
               let firstCandidate = results.first?.candidate,
               firstCandidate.webSearch == nil,
               let editor = searchField.currentEditor(),
-              let prefixUTF16Length = matchingNormalizedPrefixUTF16Length(
+              let completion = InlineAutocomplete.match(
                 typed: typedQuery,
                 candidateName: firstCandidate.name
               ) else {
@@ -644,36 +644,19 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
             return
         }
 
-        let firstName = firstCandidate.name
-
-        let totalUTF16Length = (firstName as NSString).length
-        guard totalUTF16Length > prefixUTF16Length else {
-            if completedText != nil {
-                clearInlineAutocompleteRestoringTypedQuery()
-            } else {
-                hideInlineHint()
-            }
-            return
-        }
-
-        // Solo autocompletar si el cursor está al final de lo escrito (o seleccionando la cola anterior).
         let currentSelection = editor.selectedRange
-        let typedUTF16Length = (typedQuery as NSString).length
-        guard currentSelection.location == typedUTF16Length || currentSelection.location == prefixUTF16Length else {
+        guard currentSelection.location == completion.selectedRange.location else {
             hideInlineHint()
             return
         }
 
         isApplyingAutocomplete = true
-        searchField.stringValue = firstName
-        editor.selectedRange = NSRange(
-            location: prefixUTF16Length,
-            length: totalUTF16Length - prefixUTF16Length
-        )
-        completedText = firstName
+        searchField.stringValue = completion.displayedText
+        editor.selectedRange = completion.selectedRange
+        completedText = completion.displayedText
         isApplyingAutocomplete = false
 
-        showInlineHint(afterText: firstName)
+        showInlineHint(afterText: completion.displayedText)
     }
 
     private func acceptInlineAutocomplete(_ accepted: String) {
@@ -705,29 +688,6 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
             editor.selectedRange = NSRange(location: end, length: 0)
         }
         hideInlineHint()
-    }
-
-    /// Si `candidateName` empieza por `typed` (comparación normalizada), devuelve el largo UTF-16 del prefijo en `candidateName`.
-    private func matchingNormalizedPrefixUTF16Length(typed: String, candidateName: String) -> Int? {
-        let normalizedTyped = TextNormalizer.normalize(typed)
-        guard !normalizedTyped.isEmpty else { return nil }
-        let normalizedName = TextNormalizer.normalize(candidateName)
-        guard normalizedName.hasPrefix(normalizedTyped) else { return nil }
-
-        var accumulated = ""
-        var utf16Count = 0
-        for ch in candidateName {
-            let folded = TextNormalizer.normalize(String(ch))
-            accumulated.append(folded)
-            utf16Count += String(ch).utf16.count
-            if accumulated == normalizedTyped {
-                return utf16Count
-            }
-            if accumulated.count > normalizedTyped.count {
-                return nil
-            }
-        }
-        return nil
     }
 
     private func showInlineHint(afterText text: String) {

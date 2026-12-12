@@ -634,6 +634,79 @@ func runSearchChecks() {
         check(normalCandidate.webSearch == nil, "SearchCandidate sin webSearch debe mantener nil por defecto")
     }
 
+    do {
+        let lowerG = InlineAutocomplete.match(typed: "g", candidateName: "Google Chrome")
+        check(
+            lowerG == InlineAutocompleteMatch(
+                displayedText: "google Chrome",
+                selectedRange: NSRange(location: 1, length: 12)
+            ),
+            "\"g\" con \"Google Chrome\" debe conservar \"g\" y seleccionar \"oogle Chrome\""
+        )
+        if let lowerG {
+            let nsDisplayed = lowerG.displayedText as NSString
+            check(
+                nsDisplayed.substring(with: lowerG.selectedRange) == "oogle Chrome",
+                "La parte seleccionada para \"g\" / \"Google Chrome\" debe ser \"oogle Chrome\""
+            )
+        }
+
+        let cafePrecomposed = InlineAutocomplete.match(typed: "cafe", candidateName: "Café Mocha")
+        check(
+            cafePrecomposed == InlineAutocompleteMatch(
+                displayedText: "cafe Mocha",
+                selectedRange: NSRange(location: 4, length: 6)
+            ),
+            "\"cafe\" con \"Café Mocha\" debe conservar \"cafe\" y seleccionar \" Mocha\""
+        )
+
+        let cafeDecomposed = InlineAutocomplete.match(typed: "cafe", candidateName: "Cafe\u{0301} Mocha")
+        check(
+            cafeDecomposed == InlineAutocompleteMatch(
+                displayedText: "cafe Mocha",
+                selectedRange: NSRange(location: 4, length: 6)
+            ),
+            "\"cafe\" con \"Café Mocha\" descompuesto debe conservar \"cafe\" y seleccionar \" Mocha\""
+        )
+
+        let upperGO = InlineAutocomplete.match(typed: "GO", candidateName: "Google Chrome")
+        check(
+            upperGO == InlineAutocompleteMatch(
+                displayedText: "GOogle Chrome",
+                selectedRange: NSRange(location: 2, length: 11)
+            ),
+            "\"GO\" con \"Google Chrome\" debe mostrar \"GO\" + \"ogle Chrome\" seleccionado"
+        )
+        if let upperGO {
+            let nsDisplayed = upperGO.displayedText as NSString
+            check(
+                nsDisplayed.substring(with: upperGO.selectedRange) == "ogle Chrome",
+                "La parte seleccionada para \"GO\" / \"Google Chrome\" debe ser \"ogle Chrome\""
+            )
+        }
+
+        check(
+            InlineAutocomplete.match(typed: "Google Chrome", candidateName: "Google Chrome") == nil,
+            "Prefijo igual al nombre completo exacto no debe devolver cola"
+        )
+        check(
+            InlineAutocomplete.match(typed: "google chrome", candidateName: "Google Chrome") == nil,
+            "Prefijo normalizado igual al nombre completo no debe devolver cola"
+        )
+        check(
+            InlineAutocomplete.match(typed: "cafe", candidateName: "Café") == nil,
+            "\"cafe\" con \"Café\" completo no debe devolver cola"
+        )
+        check(
+            InlineAutocomplete.match(typed: "", candidateName: "Google Chrome") == nil,
+            "Texto vacío no debe autocompletar"
+        )
+        check(
+            InlineAutocomplete.match(typed: "chrome", candidateName: "Google Chrome") == nil,
+            "Subcadena que no es prefijo no debe autocompletar"
+        )
+    }
+
     // MARK: - Medición de rendimiento del ranking (1 000 candidatos con caché precalculada)
 
     do {
