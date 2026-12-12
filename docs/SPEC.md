@@ -594,6 +594,7 @@ Hasta la fase 11, actualizar exigía clonar el repositorio y correr `./scripts/i
 - Repositorio público `Dellingeer1/lurch`. Cada versión es una **release** de GitHub con etiqueta `v<versión>` (por ejemplo `v1.1.0`) y un adjunto **`Lurch-<versión>.zip`** con `Lurch.app` en la raíz, firmado con el certificado estable de la sección 10.2.
 - La app consulta `https://api.github.com/repos/Dellingeer1/lurch/releases/latest` (GitHub ya excluye borradores y versiones previas). Cabeceras: `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28` y `User-Agent: Lurch/<versión>`. Sin token ni datos del usuario.
 - **Sin rastros en disco:** la consulta y la descarga usan una sesión propia `URLSession(configuration: .ephemeral)`, no `URLSession.shared`. Así no se guarda caché de respuestas ni cookies: no se crean `~/Library/Caches/io.github.dellingeer1.lurch/` (`Cache.db`, `fsCachedData`) ni `~/Library/HTTPStorages/io.github.dellingeer1.lurch/`, y cada revisión lee la release más reciente. Corrección del 2026-12-08: hasta la 1.2.x se usaba `URLSession.shared` y quedaban esas carpetas (sección 17.10).
+- **Límite de consultas de GitHub (2026-12-12):** GitHub permite 60 consultas por hora sin sesión por IP pública, compartidas con todo lo de esa red. Lurch solo consulta al arrancar o despertar (con el margen de 20 h) y cuando el usuario pulsa "Buscar ahora" o "Reintentar" (o `--install-update`). Al agotarse ese cupo antes, Lurch mostraba el mensaje falso `"No se pudo conectar con GitHub. Revisa tu conexión."` y el log solo decía `FetchError` (`error 0`); ahora detecta el límite, informa cuándo reintentar y evita nuevas consultas hasta entonces.
 - La versión instalada es `CFBundleShortVersionString`. `Resources/Info.plist` pasa a **1.1.0** (`CFBundleShortVersionString` y `CFBundleVersion`).
 
 ### 17.2 Lógica pura (`UpdatesCore`, probada en `CoreChecks`)
@@ -605,14 +606,22 @@ Hasta la fase 11, actualizar exigía clonar el repositorio y correr `./scripts/i
   - `.upToDate(AppVersion)` si la de GitHub es igual o más vieja que la instalada;
   - `.available(version: AppVersion, downloadURL: URL, notesURL: URL?)` si es más nueva.
 - `UpdateCheck.shouldAutoCheck(lastSuccessfulCheck: Date?, now: Date) -> Bool`: `true` si nunca se revisó o pasaron **20 h** o más (no 24, para que la revisión diaria no se corra cada día un poco más tarde). Una fecha futura cuenta como "nunca".
+- `RateLimit.detect(statusCode:remaining:reset:retryAfter:now:) -> RateLimitInfo?` (`RateLimit.swift`, con `RateLimitInfo: Equatable, Sendable` que expone `resetDate: Date?`):
+  - detecta límite si `statusCode == 429`, o si `statusCode == 403` y además `x-ratelimit-remaining` (recortando espacios y saltos de línea) es `"0"` o `retry-after` trae un entero ASCII ≥ 0 válido (recortando espacios y saltos de línea). Cualquier otro código HTTP (o un `403` sin ninguno de esos dos datos válidos) devuelve `nil`;
+  - calcula `resetDate`: si `x-ratelimit-reset` trae un entero ASCII ≥ 0 válido, usa `Date(timeIntervalSince1970:)` (tiene prioridad sobre `retry-after`, sin descartar fechas pasadas); si no, si `retry-after` es válido, usa `now + retryAfter`; si ambos faltan o son inválidos (vacíos, texto o negativos), devuelve `resetDate: nil`;
+  - **Casos en `UpdatesChecks.swift` (`CoreChecks`):** `403` con `remaining: "0"` y `reset` válido devuelve la fecha exacta (también cuando hay `retry-after`, donde gana `reset`); `429` sin cabeceras devuelve `resetDate: nil` y con `retry-after: "60"` devuelve `now + 60 s`; `403` sin cabeceras, con `remaining: "5"` sin `retry-after`, o con `retry-after: "-5"` sin `remaining: "0"` devuelve `nil`; `403` con `remaining: "5"` y `retry-after: "45"` devuelve `now + 45 s`; `200` y `500` devuelven `nil` incluso con cabeceras de límite; `403` con `remaining: "0"` y `reset` inválido (`"abc"`, `"-100"`) usa `retry-after` si es válido; `403` con `remaining: "0"` y ambos inválidos (`"abc"` / `"-10"`), así como `429` con ambos inválidos (`"-1"` / `"xyz"`), devuelven `RateLimitInfo(resetDate: nil)`.
 
 ### 17.3 Cuándo revisa
 - Ajuste **"Buscar actualizaciones automáticamente"** (`updates.autoCheck`, `Bool`, por defecto `true`). Con él encendido, revisa:
   - al arrancar, 10 s después (para no competir con el arranque y dar tiempo a la red al iniciar sesión);
   - al despertar el Mac (`NSWorkspace.didWakeNotification`), también 10 s después;
-  - en ambos casos solo si `shouldAutoCheck` lo permite. La fecha de la última revisión **exitosa** se guarda en `updates.lastSuccessfulCheck` (`Date`). Un fallo de red no la actualiza, así que se reintenta en el próximo arranque o despertar.
+  - en ambos casos solo si `shouldAutoCheck` lo permite y no hay un bloqueo activo en memoria. La fecha de la última revisión **exitosa** se guarda en `updates.lastSuccessfulCheck` (`Date`). Un fallo de red o un límite de GitHub no la actualiza, así que se reintenta en el próximo arranque o despertar (cuando venza el bloqueo).
 - **Sin timers ni sondeos** (sección 9): no hay revisión periódica mientras el Mac está despierto. Un Mac que se usa a diario duerme y despierta a diario.
-- **A mano:** botón "Buscar ahora" en Ajustes. Siempre revisa, sin mirar la última fecha.
+- **A mano:** botón "Buscar ahora" en Ajustes (y "Reintentar" tras un error de búsqueda; tras un error de instalación con actualización ya detectada, "Reintentar" reintenta instalar). Siempre revisa sin mirar `updates.lastSuccessfulCheck`, salvo que haya un bloqueo por límite activo.
+- **Bloqueo en memoria (`rateLimitedUntil`):** si una revisión (automática o manual) recibe un límite de GitHub con `resetDate > now`, `UpdatesTool` guarda `rateLimitedUntil = resetDate` **solo en memoria** (no se persiste en `UserDefaults`; si viene sin fecha o ya venció, no bloquea). Mientras `now < rateLimitedUntil`:
+  - la revisión automática se omite sin hacer petición de red y deja aviso en el log (17.6);
+  - la revisión manual ("Buscar ahora", "Reintentar" tras error de búsqueda o `--install-update`) tampoco consulta la red y pasa directo a estado `.error` con el mensaje de límite (17.5);
+  - al cumplirse la hora (`now >= rateLimitedUntil`), el bloqueo se limpia y la siguiente revisión vuelve a consultar.
 - Las revisiones automáticas no muestran nada si no hay novedades o si fallan (solo log). Si hay una versión nueva, aparece en el menú de la barra (17.5) y en Ajustes.
 
 ### 17.4 Instalar (al pedirlo el usuario)
@@ -644,14 +653,29 @@ Hasta la fase 11, actualizar exigía clonar el repositorio y correr `./scripts/i
    | Al día | "Estás al día." | "Buscar ahora" |
    | Disponible | "Hay una versión nueva: X." y debajo un botón pequeño "Ver novedades…" que abre `html_url` en el navegador | **"Instalar y reiniciar"** |
    | Instalando | "Descargando…", "Verificando…", "Instalando…" según el paso | desactivado |
-   | Error | El mensaje del error (17.4) o "No se pudo conectar con GitHub. Revisa tu conexión." | "Reintentar" (y "Abrir Gestión de apps…" si corresponde) |
+   | Error | El mensaje del error (ver detalle debajo y 17.4) | "Reintentar" (y "Abrir Gestión de apps…" si corresponde) |
    | Recién actualizada | "Se actualizó a la versión X." (además del aviso flotante de 17.4) | "Buscar ahora" |
+
+   Mensajes de error en la fila de estado (además de los de `UpdateCheck.evaluate` en 17.2 y los de instalación en 17.4):
+   - **Límite de GitHub con hora conocida:** `"GitHub limitó las consultas por un rato. Vuelve a intentarlo a las <hora>."` (con `Locale.current` y `TimeZone.current`: si es hoy, plantilla localizada `"HH:mm"`; si es otro día, fecha y hora cortas — `dateStyle = .short`, `timeStyle = .short`).
+   - **Límite de GitHub sin fecha:** `"GitHub limitó las consultas por un rato. Vuelve a intentarlo más tarde."`
+   - **Otro código HTTP:** `"GitHub respondió con un error (código N). Vuelve a intentarlo más tarde."` (`-1` si la respuesta no es HTTP).
+   - **Error de red (`URLError` u otro error no tipificado):** `"No se pudo conectar con GitHub. Revisa tu conexión."`
+   - **JSON ilegible (`DecodingError`):** `"La respuesta de GitHub no se pudo leer. Vuelve a intentarlo más tarde."`
 - **Menú de la barra:** si hay una versión nueva, aparece arriba de todo el ítem **"Actualizar a la versión X…"** seguido de un separador; abre los Ajustes (donde está "Instalar y reiniciar"). Sin novedades, el menú queda como en 16.1.
 - `UpdatesTool` avisa sus cambios con `onStateChange: (UpdateState) -> Void`. `AppDelegate` lo reenvía a los Ajustes y al ícono de la barra. Las herramientas no se conocen entre sí.
 
 ### 17.6 Herramienta y archivos
-- Sigue la arquitectura de la sección 14, como una herramienta más: `Sources/Tools/Updates/UpdatesCore/` (lógica de 17.2, sin AppKit ni `SharedKit`) y `Sources/Tools/Updates/UpdatesTool/` (`UpdatesTool`, `@MainActor`, con `start()` para las revisiones automáticas, `stop()`, `checkNow()`, `installAvailableUpdate()` y `state`). Targets nuevos en `Package.swift`; `CoreChecks` agrega `UpdatesChecks.swift`.
+- Sigue la arquitectura de la sección 14, como una herramienta más: `Sources/Tools/Updates/UpdatesCore/` (`AppVersion`, `ReleaseInfo`, `UpdateCheck` y `RateLimit` de 17.2, sin AppKit ni `SharedKit`) y `Sources/Tools/Updates/UpdatesTool/` (`UpdatesTool`, `@MainActor`, con `start()` para las revisiones automáticas, `stop()`, `checkNow()`, `installAvailableUpdate()` y `state`). Targets nuevos en `Package.swift`; `CoreChecks` agrega `UpdatesChecks.swift`.
 - `UpdatesTool` no tiene atajos de teclado. Logs en la categoría **`updates`**: cada revisión (automática o manual, versión encontrada o error), cada paso de la instalación y el reinicio.
+  - Si una revisión se omite por el bloqueo en memoria (nivel `info`): `"Revisión automática (<motivo>) omitida: límite de GitHub hasta <hora>"` o `"Revisión manual omitida: límite de GitHub hasta <hora>"` (con el mismo formato de hora de 17.5).
+  - Errores de consulta o descarga (nivel `error`, tras `"Error en revisión automática: "`, `"Error al buscar actualizaciones: "` o `"Error instalando actualización: "`):
+    - límite de GitHub con fecha: `"límite de GitHub (HTTP N), se renueva a las <hora>"` (hoy `HH:mm`, otro día fecha y hora cortas);
+    - límite de GitHub sin fecha: `"límite de GitHub (HTTP N), sin fecha de renovación"`;
+    - otro código HTTP: `"HTTP N"`;
+    - error de red: `"URLError N: <descripción>"`;
+    - JSON ilegible: `"JSON inválido: <detalle>"` (`keyNotFound(clave): …`, `typeMismatch(tipo): …`, `valueNotFound(tipo): …`, `dataCorrupted: …`).
+  - La descarga del `.zip` (`downloadArchive`, al instalar) reutiliza estos mismos mensajes de usuario y de log para errores HTTP o de red, pero **sin** aplicar ni registrar el bloqueo en memoria (`rateLimitedUntil`) y **sin** evaluar cabeceras de `RateLimit.detect` (un 403 o 429 descargando el adjunto se registra como `HTTP 403` / `HTTP 429`).
 - `AppSettings` suma `updates.autoCheck`; `updates.lastSuccessfulCheck` y `updates.justInstalledVersion` los maneja `UpdatesTool`.
 
 ### 17.7 Pruebas sin GitHub

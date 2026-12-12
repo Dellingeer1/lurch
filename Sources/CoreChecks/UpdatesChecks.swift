@@ -242,4 +242,163 @@ func runUpdatesChecks() {
             "shouldAutoCheck debe ser true si la fecha guardada es futura"
         )
     }
+
+    do {
+        let now = Date(timeIntervalSince1970: 1_796_569_200)
+        let exactReset = Date(timeIntervalSince1970: 1_765_584_000)
+
+        check(
+            RateLimit.detect(
+                statusCode: 403,
+                remaining: "0",
+                reset: "1765584000",
+                retryAfter: nil,
+                now: now
+            ) == RateLimitInfo(resetDate: exactReset),
+            "403 con remaining 0 y reset válido debe detectar límite con esa fecha exacta"
+        )
+
+        check(
+            RateLimit.detect(
+                statusCode: 403,
+                remaining: "0",
+                reset: "1765584000",
+                retryAfter: "30",
+                now: now
+            ) == RateLimitInfo(resetDate: exactReset),
+            "reset válido debe tener prioridad sobre retry-after"
+        )
+
+        check(
+            RateLimit.detect(
+                statusCode: 429,
+                remaining: nil,
+                reset: nil,
+                retryAfter: nil,
+                now: now
+            ) == RateLimitInfo(resetDate: nil),
+            "429 sin cabeceras debe detectar límite sin fecha"
+        )
+
+        check(
+            RateLimit.detect(
+                statusCode: 429,
+                remaining: nil,
+                reset: nil,
+                retryAfter: "60",
+                now: now
+            ) == RateLimitInfo(resetDate: now.addingTimeInterval(60)),
+            "429 con retry-after 60 debe detectar límite con now + 60 s"
+        )
+
+        check(
+            RateLimit.detect(
+                statusCode: 403,
+                remaining: nil,
+                reset: nil,
+                retryAfter: nil,
+                now: now
+            ) == nil,
+            "403 sin cabeceras no debe ser límite"
+        )
+
+        check(
+            RateLimit.detect(
+                statusCode: 403,
+                remaining: "5",
+                reset: "1765584000",
+                retryAfter: nil,
+                now: now
+            ) == nil,
+            "403 con remaining 5 y sin retry-after no debe ser límite"
+        )
+
+        check(
+            RateLimit.detect(
+                statusCode: 403,
+                remaining: nil,
+                reset: "1765584000",
+                retryAfter: "-5",
+                now: now
+            ) == nil,
+            "403 con retry-after negativo y sin remaining 0 no debe ser límite"
+        )
+
+        check(
+            RateLimit.detect(
+                statusCode: 403,
+                remaining: "5",
+                reset: nil,
+                retryAfter: "45",
+                now: now
+            ) == RateLimitInfo(resetDate: now.addingTimeInterval(45)),
+            "403 con retry-after válido debe detectar límite aunque remaining no sea 0"
+        )
+
+        check(
+            RateLimit.detect(
+                statusCode: 200,
+                remaining: "0",
+                reset: "1765584000",
+                retryAfter: "60",
+                now: now
+            ) == nil,
+            "200 no debe ser límite"
+        )
+
+        check(
+            RateLimit.detect(
+                statusCode: 500,
+                remaining: "0",
+                reset: "1765584000",
+                retryAfter: "60",
+                now: now
+            ) == nil,
+            "500 no debe ser límite"
+        )
+
+        check(
+            RateLimit.detect(
+                statusCode: 403,
+                remaining: "0",
+                reset: "abc",
+                retryAfter: "30",
+                now: now
+            ) == RateLimitInfo(resetDate: now.addingTimeInterval(30)),
+            "reset no numérico con retry-after válido debe usar retry-after"
+        )
+
+        check(
+            RateLimit.detect(
+                statusCode: 403,
+                remaining: "0",
+                reset: "-100",
+                retryAfter: "30",
+                now: now
+            ) == RateLimitInfo(resetDate: now.addingTimeInterval(30)),
+            "reset negativo con retry-after válido debe usar retry-after"
+        )
+
+        check(
+            RateLimit.detect(
+                statusCode: 403,
+                remaining: "0",
+                reset: "abc",
+                retryAfter: "-10",
+                now: now
+            ) == RateLimitInfo(resetDate: nil),
+            "403 con remaining 0 y reset y retry-after inválidos debe detectar límite sin fecha"
+        )
+
+        check(
+            RateLimit.detect(
+                statusCode: 429,
+                remaining: nil,
+                reset: "-1",
+                retryAfter: "xyz",
+                now: now
+            ) == RateLimitInfo(resetDate: nil),
+            "429 con reset y retry-after inválidos debe detectar límite sin fecha"
+        )
+    }
 }

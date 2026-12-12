@@ -44,7 +44,8 @@ public final class UpdatesTool {
         case message(String, needsAppManagementPermission: Bool = false)
     }
 
-    private enum FetchError: Error {
+    private enum FetchError: Error, Sendable {
+        case rateLimited(statusCode: Int, resetDate: Date?)
         case httpStatus(Int)
     }
 
@@ -61,6 +62,7 @@ public final class UpdatesTool {
     private var isInstalling = false
     private var lastErrorWasInstall = false
     private var availableUpdate: AvailableUpdate?
+    private var rateLimitedUntil: Date?
     private var wakeObserver: (any NSObjectProtocol)?
     private var pendingAutoCheckTask: Task<Void, Never>?
 
@@ -196,6 +198,11 @@ public final class UpdatesTool {
             logger.info("Revisión automática (\(reason, privacy: .public)) omitida: última revisión reciente")
             return
         }
+        if let resetDate = activeRateLimitResetDate(now: now) {
+            let resetText = Self.formatRateLimitReset(resetDate, now: now)
+            logger.info("Revisión automática (\(reason, privacy: .public)) omitida: límite de GitHub hasta \(resetText, privacy: .public)")
+            return
+        }
 
         isChecking = true
         defer { isChecking = false }
@@ -224,12 +231,27 @@ public final class UpdatesTool {
                 logger.error("Revisión automática inválida: \(message, privacy: .public)")
             }
         } catch {
-            logger.error("Error en revisión automática: \(error.localizedDescription, privacy: .public)")
+            let errorTime = Date()
+            recordRateLimitIfNeeded(from: error, now: errorTime)
+            let detail = Self.logDescription(for: error, now: errorTime)
+            logger.error("Error en revisión automática: \(detail, privacy: .public)")
         }
     }
 
     private func performManualCheck(installIfAvailable: Bool) async {
         guard !isBusy else { return }
+        let now = Date()
+        if let resetDate = activeRateLimitResetDate(now: now) {
+            lastErrorWasInstall = false
+            let resetText = Self.formatRateLimitReset(resetDate, now: now)
+            logger.info("Revisión manual omitida: límite de GitHub hasta \(resetText, privacy: .public)")
+            setState(.error(
+                message: Self.rateLimitMessage(resetDate: resetDate, now: now),
+                needsAppManagementPermission: false
+            ))
+            return
+        }
+
         isChecking = true
         lastErrorWasInstall = false
         setState(.checking)
@@ -262,9 +284,12 @@ public final class UpdatesTool {
             }
         } catch {
             isChecking = false
-            logger.error("Error al buscar actualizaciones: \(error.localizedDescription, privacy: .public)")
+            let errorTime = Date()
+            recordRateLimitIfNeeded(from: error, now: errorTime)
+            let detail = Self.logDescription(for: error, now: errorTime)
+            logger.error("Error al buscar actualizaciones: \(detail, privacy: .public)")
             setState(.error(
-                message: "No se pudo conectar con GitHub. Revisa tu conexión.",
+                message: Self.userMessage(for: error, now: errorTime),
                 needsAppManagementPermission: false
             ))
         }
@@ -379,11 +404,101 @@ public final class UpdatesTool {
                 setState(.error(message: message, needsAppManagementPermission: needsPermission))
             }
         } catch {
-            logger.error("Error instalando actualización: \(error.localizedDescription, privacy: .public)")
+            let errorTime = Date()
+            let detail = Self.logDescription(for: error, now: errorTime)
+            logger.error("Error instalando actualización: \(detail, privacy: .public)")
             setState(.error(
-                message: "No se pudo conectar con GitHub. Revisa tu conexión.",
+                message: Self.userMessage(for: error, now: errorTime),
                 needsAppManagementPermission: false
             ))
+        }
+    }
+
+    private func activeRateLimitResetDate(now: Date) -> Date? {
+        guard let resetDate = rateLimitedUntil else { return nil }
+        if now < resetDate {
+            return resetDate
+        }
+        rateLimitedUntil = nil
+        return nil
+    }
+
+    private func recordRateLimitIfNeeded(from error: Error, now: Date) {
+        guard case FetchError.rateLimited(_, let resetDate) = error,
+              let resetDate,
+              resetDate > now else {
+            return
+        }
+        rateLimitedUntil = resetDate
+    }
+
+    private static func formatRateLimitReset(_ date: Date, now: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale.current
+        formatter.timeZone = TimeZone.current
+        if Calendar.current.isDate(date, inSameDayAs: now) {
+            formatter.setLocalizedDateFormatFromTemplate("HH:mm")
+        } else {
+            formatter.dateStyle = .short
+            formatter.timeStyle = .short
+        }
+        return formatter.string(from: date)
+    }
+
+    private static func rateLimitMessage(resetDate: Date?, now: Date) -> String {
+        if let resetDate {
+            let formatted = formatRateLimitReset(resetDate, now: now)
+            return "GitHub limitó las consultas por un rato. Vuelve a intentarlo a las \(formatted)."
+        }
+        return "GitHub limitó las consultas por un rato. Vuelve a intentarlo más tarde."
+    }
+
+    private static func userMessage(for error: Error, now: Date) -> String {
+        switch error {
+        case FetchError.rateLimited(_, let resetDate):
+            return rateLimitMessage(resetDate: resetDate, now: now)
+        case FetchError.httpStatus(let code):
+            return "GitHub respondió con un error (código \(code)). Vuelve a intentarlo más tarde."
+        case is URLError:
+            return "No se pudo conectar con GitHub. Revisa tu conexión."
+        case is DecodingError:
+            return "La respuesta de GitHub no se pudo leer. Vuelve a intentarlo más tarde."
+        default:
+            return "No se pudo conectar con GitHub. Revisa tu conexión."
+        }
+    }
+
+    private static func logDescription(for error: Error, now: Date) -> String {
+        switch error {
+        case FetchError.rateLimited(let statusCode, let resetDate):
+            if let resetDate {
+                let formatted = formatRateLimitReset(resetDate, now: now)
+                return "límite de GitHub (HTTP \(statusCode)), se renueva a las \(formatted)"
+            }
+            return "límite de GitHub (HTTP \(statusCode)), sin fecha de renovación"
+        case FetchError.httpStatus(let code):
+            return "HTTP \(code)"
+        case let urlError as URLError:
+            return "URLError \(urlError.code.rawValue): \(urlError.localizedDescription)"
+        case let decodingError as DecodingError:
+            return "JSON inválido: \(describeDecodingError(decodingError))"
+        default:
+            return error.localizedDescription
+        }
+    }
+
+    private static func describeDecodingError(_ error: DecodingError) -> String {
+        switch error {
+        case .keyNotFound(let key, let context):
+            return "keyNotFound(\(key.stringValue)): \(context.debugDescription)"
+        case .typeMismatch(let type, let context):
+            return "typeMismatch(\(type)): \(context.debugDescription)"
+        case .valueNotFound(let type, let context):
+            return "valueNotFound(\(type)): \(context.debugDescription)"
+        case .dataCorrupted(let context):
+            return "dataCorrupted: \(context.debugDescription)"
+        @unknown default:
+            return String(describing: error)
         }
     }
 
@@ -407,9 +522,22 @@ public final class UpdatesTool {
             request.setValue("Lurch/\(versionLabel)", forHTTPHeaderField: "User-Agent")
 
             let (responseData, response) = try await session.data(for: request)
-            guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
-                let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
-                throw FetchError.httpStatus(statusCode)
+            guard let httpResponse = response as? HTTPURLResponse else {
+                throw FetchError.httpStatus(-1)
+            }
+            guard httpResponse.statusCode == 200 else {
+                if let rateLimit = RateLimit.detect(
+                    statusCode: httpResponse.statusCode,
+                    remaining: httpResponse.value(forHTTPHeaderField: "x-ratelimit-remaining"),
+                    reset: httpResponse.value(forHTTPHeaderField: "x-ratelimit-reset"),
+                    retryAfter: httpResponse.value(forHTTPHeaderField: "retry-after")
+                ) {
+                    throw FetchError.rateLimited(
+                        statusCode: httpResponse.statusCode,
+                        resetDate: rateLimit.resetDate
+                    )
+                }
+                throw FetchError.httpStatus(httpResponse.statusCode)
             }
             data = responseData
         }
