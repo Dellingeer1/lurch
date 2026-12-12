@@ -668,7 +668,7 @@ Lo pidió el usuario el 2026-12-08: que al instalar una versión nueva se limpie
 
   | Ruta | Qué era | Deja de crearse en |
   |---|---|---|
-  | `~/Library/Caches/io.github.dellingeer1.lurch/Cache.db`, `Cache.db-shm`, `Cache.db-wal` y `fsCachedData/` | Caché de respuestas de `URLSession.shared` (17.1) | 1.2.6 |
+  | `~/Library/Caches/io.github.dellingeer1.lurch/Cache.db`, `Cache.db-shm`, `Cache.db-wal` y `fsCachedData/` | Caché de respuestas de `URLSession.shared` (17.1) | 1.2.7 |
   | `~/Library/HTTPStorages/io.github.dellingeer1.lurch/` | Cookies y almacenamiento HTTP de `URLSession.shared` | la misma |
 
   Después de borrar lo de `Caches/io.github.dellingeer1.lurch/`, esa carpeta se borra solo si quedó vacía (otros frameworks del sistema podrían usarla).
