@@ -12,6 +12,7 @@ public final class FloatingPanel: NSPanel {
     private var anchoredTopY: CGFloat?
     private var currentTargetHeight: CGFloat
     private var shouldAnimateNextAppear = false
+    private var literalFieldEditor: LiteralFieldEditor?
 
     public init(width: CGFloat, initialHeight: CGFloat = PanelStyle.searchBarHeight) {
         self.panelWidth = width
@@ -46,6 +47,21 @@ public final class FloatingPanel: NSPanel {
 
     public override var canBecomeKey: Bool { true }
     public override var canBecomeMain: Bool { false }
+
+    public override func fieldEditor(_ createFlag: Bool, for object: Any?) -> NSText? {
+        if object is NSTextField {
+            if let literalFieldEditor {
+                return literalFieldEditor
+            }
+            guard createFlag else {
+                return nil
+            }
+            let editor = LiteralFieldEditor.fieldEditor()
+            literalFieldEditor = editor
+            return editor
+        }
+        return super.fieldEditor(createFlag, for: object)
+    }
 
     public override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown, onKeyDown?(event) == true {

@@ -108,6 +108,7 @@ El mismo estilo que el panel de búsqueda (`docs/SPEC.md`, sección 4): fondo s�
 - **⌘⇧V** alterna: abre el panel o, si ya está abierto, lo oculta.
 - **Al abrir:** se revisa el portapapeles (sección 2), se recorta por vencimiento (sección 4), el campo queda vacío y con foco, la lista arriba y **seleccionado el primer elemento** (lo último copiado). Así, ⌘⇧V y ↩ pega lo mismo que ⌘V, igual que en Windows.
 - **Escribir filtra** en el momento, sin debounce. Busca sin distinguir mayúsculas ni tildes y exige que estén **todas** las palabras, en cualquier orden, dentro del texto, las rutas o el nombre de la app de origen. En los textos largos se busca solo en los primeros 10 000 caracteres. El orden es siempre el más reciente primero. Al cambiar el filtro se selecciona el primer resultado.
+- **Campo literal:** el campo del filtro comparte el `LiteralFieldEditor` de `FloatingPanel` (`docs/SPEC.md`, sección 4), así que macOS no aplica autocorrección ni cambia mayúsculas automáticamente.
 
 | Tecla | Acción |
 |---|---|
@@ -135,7 +136,7 @@ Lo pidió el usuario el 2026-12-05: poder vaciar el historial desde el mismo pan
 ## 8. Lo que se comparte con la búsqueda (`SharedKit`)
 
 Una herramienta no puede importar otra (`docs/SPEC.md`, sección 14). Como el panel del portapapeles es igual al de búsqueda, lo común **se mueve** de `SearchTool` a `SharedKit` (con `git mv` donde sea un archivo entero), **sin cambiar en nada el comportamiento ni el aspecto de la búsqueda**:
-- `SearchPanel` → **`FloatingPanel`** (público), con el ancho como parámetro del `init`. Conserva todo lo que hace hoy: sin activar la app, nivel, espacios, posición al 22 %, `updateHeight` animado, animación de aparición y `onKeyDown`.
+- `SearchPanel` → **`FloatingPanel`** (público), con el ancho como parámetro del `init`. Conserva todo lo que hace hoy: sin activar la app, nivel, espacios, posición al 22 %, `updateHeight` animado, animación de aparición, `onKeyDown` y el editor literal (`LiteralFieldEditor`).
 - `TransparentRootView`, `RoundedPanelSurfaceView` y `SelectionPillView` (hoy privadas en `SearchViewController.swift`) → un archivo de `SharedKit`, públicas.
 - **`PanelStyle`** (público, en `SharedKit`): las constantes que usan los dos paneles (colores, esquinas, separador, selección, barra, duraciones de animación y `animationsEnabled`). `Theme` de búsqueda conserva todos sus nombres actuales, y los compartidos pasan a apuntar a `PanelStyle` (por ejemplo, `static let panelBackgroundColor = PanelStyle.backgroundColor`), así que el resto de la búsqueda no cambia.
 
@@ -187,4 +188,4 @@ Sources/CoreChecks/ClipboardChecks.swift
 - **Prohibido en pruebas automáticas:** leer o escribir el portapapeles del usuario (`pbcopy`, `pbpaste`, `NSPasteboard.general`), simular teclas (⌘V incluido), pegar, abrir apps ajenas y mostrar contenido real del historial del usuario. Para ver el panel se usa `--clipboard-dir` con un historial de prueba.
 - **Verificación en el log:** el mensaje de arranque de la sección 10, y que con el historial apagado en Ajustes no se registra ⌘⇧V.
 - **Medición:** la de reposo de la sección 9.
-- **Las pruebas de verdad las hace el usuario:** copiar texto, una captura y archivos; pegar con ↩ en varias apps (Notas, Chrome, Terminal, Finder); comprobar que una contraseña copiada desde Contraseñas o 1Password no aparece; apagar y encender en Ajustes; borrar todo con el botón del panel (y comprobar que un solo clic no borra nada).
+- **Las pruebas de verdad las hace el usuario:** copiar texto, una captura y archivos; pegar con ↩ en varias apps (Notas, Chrome, Terminal, Finder); comprobar que una contraseña copiada desde Contraseñas o 1Password no aparece; apagar y encender en Ajustes; borrar todo con el botón del panel (y comprobar que un solo clic no borra nada); con "Usar mayúscula inicial automáticamente" encendida, escribir `g wikipedia` en el filtro y comprobar que queda en minúscula (y con Shift sí sale mayúscula).

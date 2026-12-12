@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let appsGridHotKeyID: UInt32 = 2
 
     private let logger = Logger(subsystem: logSubsystem, category: "app")
+    private let updatesLogger = Logger(subsystem: logSubsystem, category: "updates")
     private let settings = AppSettings()
 
     private let showOnLaunch: Bool
@@ -25,8 +26,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let clipboardDataDirectory: URL?
     private let updateFeedURL: URL?
     private let installUpdateOnLaunch: Bool
+    private let testUpdateToastVersion: String?
 
     private var appsGridHotKey: HotKey?
+    private var toastPanel: ToastPanel?
+    private var pendingUpdateToastTask: Task<Void, Never>?
     private lazy var searchTool = SearchTool(
         showOnLaunch: showOnLaunch && settings.searchEnabled,
         debugMode: debugMode,
@@ -166,6 +170,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.updateFeedURL = nil
         }
         self.installUpdateOnLaunch = arguments.contains("--install-update")
+        if let toastVersion = Self.parseArgumentValue(flag: "--test-update-toast", from: arguments), !toastVersion.isEmpty {
+            self.testUpdateToastVersion = toastVersion
+        } else {
+            self.testUpdateToastVersion = nil
+        }
         super.init()
     }
 
@@ -270,6 +279,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if shouldOpenSettings {
             openSettings()
         }
+
+        let toastVersion: String? = if let testUpdateToastVersion {
+            testUpdateToastVersion
+        } else if case .justInstalled(let version) = updatesTool.state {
+            version
+        } else {
+            nil
+        }
+
+        if let toastVersion {
+            scheduleUpdateToast(version: toastVersion)
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -278,6 +299,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        pendingUpdateToastTask?.cancel()
+        pendingUpdateToastTask = nil
+        toastPanel?.hide()
         updatesTool.stop()
         menuBarTool.prepareForTermination()
         clipboardTool.stop()
@@ -297,6 +321,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func openSettings(scrollToUpdates: Bool = false) {
         settingsWindowController.show(scrollToUpdates: scrollToUpdates)
+    }
+
+    private func scheduleUpdateToast(version: String) {
+        pendingUpdateToastTask?.cancel()
+        pendingUpdateToastTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: .milliseconds(800))
+            } catch {
+                return
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.pendingUpdateToastTask = nil
+            let panel = self.toastPanel ?? ToastPanel()
+            self.toastPanel = panel
+            panel.show(
+                message: "Lurch se actualizó a la versión \(version)",
+                symbolName: "checkmark.circle.fill"
+            )
+            self.updatesLogger.info("Aviso de actualización mostrado: \(version, privacy: .public)")
+        }
     }
 
     private func installMainMenu() {

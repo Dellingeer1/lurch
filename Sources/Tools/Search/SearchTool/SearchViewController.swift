@@ -155,13 +155,6 @@ final class SearchViewController: NSViewController, NSTextFieldDelegate, NSTable
     func focusSearchField() {
         view.window?.makeFirstResponder(searchField)
         if let editor = searchField.currentEditor() {
-            if let textView = editor as? NSTextView {
-                textView.enabledTextCheckingTypes = 0
-                textView.isAutomaticSpellingCorrectionEnabled = false
-                textView.isAutomaticTextReplacementEnabled = false
-                textView.isContinuousSpellCheckingEnabled = false
-                textView.inlinePredictionType = .no
-            }
             let length = (searchField.stringValue as NSString).length
             editor.selectedRange = NSRange(location: length, length: 0)
         }

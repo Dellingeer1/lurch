@@ -56,7 +56,7 @@ Los nombres de archivo son orientativos; lo importante es la separación Core / 
   - `--unregister-login-item`: quita la app del inicio de sesión y termina (ver 10.4).
   - `--settings`: abre los Ajustes al arrancar (sección 15).
   - `--show-clipboard` y `--clipboard-dir <ruta>`: del historial del portapapeles (`docs/CLIPBOARD.md`, sección 10.1).
-  - `--update-feed <url>` y `--install-update`: del actualizador, solo para pruebas (sección 17.7).
+  - `--update-feed <url>`, `--install-update` y `--test-update-toast <versión>`: del actualizador, solo para pruebas (sección 17.7).
 - **Fallo al registrar ⌘Space** (sin `--show`): log de error + `NSAlert` en español ("⌘Space está ocupado por otra app, probablemente Alfred. Quítaselo en Alfred → Preferencias → General → Alfred Hotkey y vuelve a abrir Lurch") y luego termina.
 - Logs con `os.Logger`, subsystem `io.github.dellingeer1.lurch`.
 - **⌘Q** con el panel abierto **solo oculta el panel**, igual que Esc (cambio de la fase 8). Antes cerraba la app entera, y el usuario se quedó sin ⌘Space ni fn+F4 por un ⌘Q accidental; ahora la app aloja varias herramientas (búsqueda y ventanas) y cerrarla por error deja todo sin funcionar. Para cerrarla de verdad: **"Salir de Lurch"** en el menú del ícono de la barra de menús (sección 16.1), `osascript -e 'quit app id "io.github.dellingeer1.lurch"'` (el evento de salir de Apple llega a `NSApplication` aunque la app no tenga menú) o `./scripts/uninstall.sh`.
@@ -70,6 +70,13 @@ Los nombres de archivo son orientativos; lo importante es la separación Core / 
 - ⌘Space alterna: si está visible, lo oculta.
 - Al mostrarse: aparece en la pantalla donde está el mouse, centrado en horizontal, con el borde superior al 22 % del alto de `visibleFrame`. Crece hacia abajo; el borde superior no se mueve. El campo queda vacío y con foco, y debajo aparece la **cuadrícula de apps** (sección 13).
 - Se oculta con Esc, al hacer clic fuera (`windowDidResignKey` y además un monitor global de clics como respaldo) y justo antes de ejecutar cualquier acción.
+
+### Editor de campo literal (`FloatingPanel` / `LiteralFieldEditor`)
+Lo pidió el usuario el 2026-12-12, porque la opción de macOS "Usar mayúscula inicial automáticamente" convertía `g wikipedia` en `G wikipedia` al pulsar el espacio. El intento anterior de configurar el editor en `SearchViewController.focusSearchField()` (publicado en la 1.2.7) no funcionaba y se quitó.
+- **Dónde aplica:** a los campos de texto de los paneles flotantes (`SearchTool` y filtro de `ClipboardTool`), a través de `FloatingPanel.fieldEditor(_:for:)`, que crea y reutiliza un `LiteralFieldEditor` (`Sources/Shared/LiteralFieldEditor.swift`, subclase `@MainActor` de `NSTextView` en `SharedKit`) cuando el objeto es un `NSTextField`. La ventana de Ajustes es una `NSWindow` normal y no cambia.
+- **Opciones desactivadas al crear el editor (`isFieldEditor = true`):** `enabledTextCheckingTypes = 0`, corrección ortográfica y revisión continua/gramatical (`isAutomaticSpellingCorrectionEnabled`, `isContinuousSpellCheckingEnabled`, `isGrammarCheckingEnabled`), reemplazo de texto (`isAutomaticTextReplacementEnabled`), comillas y guiones inteligentes (`isAutomaticQuoteSubstitutionEnabled`, `isAutomaticDashSubstitutionEnabled`), detección de datos y enlaces (`isAutomaticDataDetectionEnabled`, `isAutomaticLinkDetectionEnabled`), completado de texto (`isAutomaticTextCompletionEnabled`), predicción en línea (`inlinePredictionType = .no`) y, desde macOS 15, Writing Tools (`writingToolsBehavior = .none`) y completado de expresiones matemáticas (`mathExpressionCompletionType = .no`).
+- **Red de seguridad en `shouldChangeText(in:replacementString:)`:** rechaza todo cambio con `replacementString` no nulo y `affectedCharRange.length > 0` donde `affectedCharRange != selectedRange()` y el texto nuevo tenga el mismo largo (`NSString`) y solo cambie mayúsculas o minúsculas respecto al texto ya escrito (`existingText != replacementString` y `existingText.caseInsensitiveCompare(replacementString) == .orderedSame`). Así bloquea cambios automáticos retroactivos (como `g` → `G` al teclear espacio), mientras que escribir con Shift, pegar, borrar o escribir sobre una selección siguen funcionando igual.
+- **Pruebas:** la lógica de "solo mayúsculas" está en `SharedKit` (depende de AppKit) y no puede probarse en `CoreChecks`. Prueba manual del usuario: con "Usar mayúscula inicial automáticamente" encendida, escribir `g wikipedia` en el buscador y en el filtro del portapapeles queda en minúscula; con Shift sí sale mayúscula.
 
 ### Diseño: estilo del Spotlight de macOS 26
 El usuario quiere el **aspecto y las animaciones del Spotlight de macOS 26**, con la velocidad y los aciertos de Alfred. Esto reemplaza el tema calcado de Alfred de la fase 2. Las medidas salen de una captura del Spotlight del usuario (pantalla de 1470×956 pt). Todas las constantes van juntas en `Theme.swift`.
@@ -381,8 +388,9 @@ Sources/
                                 Ventana de Ajustes y sus valores guardados (sección 15), ícono de la barra
                                 de menús y apertura al iniciar sesión (sección 16).
   Shared/                       target "SharedKit" (AppKit/Carbon): HotKey, permiso de Accesibilidad, la
-                                constante del subsystem de logs y, desde la fase 10, FloatingPanel, las
-                                vistas de superficie y PanelStyle. Lo que usan dos o más herramientas.
+                                constante del subsystem de logs y, desde la fase 10, FloatingPanel,
+                                LiteralFieldEditor, ToastPanel, las vistas de superficie y PanelStyle.
+                                Lo que usan dos o más herramientas.
   Tools/
     Search/
       SearchCore/               target "SearchCore" (sin AppKit): TextNormalizer, Ranker, AppCatalog,
@@ -615,9 +623,13 @@ Hasta la fase 11, actualizar exigía clonar el repositorio y correr `./scripts/i
 4. **Validar la app nueva:** tiene que haber exactamente un `.app` en la carpeta, con `CFBundleIdentifier` igual al de la app que corre y `CFBundleShortVersionString` igual a la versión anunciada.
 5. **Validar la firma** con Security: el requisito designado de la app que corre (`SecCodeCopySelf` + `SecCodeCopyDesignatedRequirement`) debe cumplirlo la app nueva (`SecStaticCodeCreateWithPath` + `SecStaticCodeCheckValidity` con validación estricta, todas las arquitecturas y código anidado). Así solo se instala lo firmado con el mismo certificado. Si falla: "La actualización no está firmada igual que esta app; no se instaló." (Una copia compilada a mano con firma ad-hoc nunca acepta actualizaciones: es lo esperado.)
 6. **Reemplazar** con `FileManager.replaceItemAt(bundleURL, withItemAt: appNueva)`. Si macOS lo impide por permisos (la protección "Gestión de apps" puede hacerlo con una app que se bajó con el navegador), el mensaje es "macOS no dejó reemplazar la app. Permite a Lurch en Configuración del Sistema → Privacidad y seguridad → Gestión de apps y vuelve a intentarlo." con un botón **"Abrir Gestión de apps…"** (`x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles`).
-7. **Reiniciar:** guarda `updates.justInstalledVersion` = versión nueva, lanza con `Process` un ayudante `/bin/sh -c 'while kill -0 <pid> 2>/dev/null; do sleep 0.2; done; /usr/bin/open "<ruta de la app>"'` y pide a `AppDelegate` que cierre la app (`onRelaunchRequested` → `NSApp.terminate(nil)`). La app nueva arranca como abierta por el usuario, así que muestra los Ajustes.
+7. **Reiniciar:** guarda `updates.justInstalledVersion` = versión nueva, lanza con `Process` un ayudante `/bin/sh -c 'while kill -0 <pid> 2>/dev/null; do sleep 0.2; done; /usr/bin/open "<ruta de la app>"'` y pide a `AppDelegate` que cierre la app (`onRelaunchRequested` → `NSApp.terminate(nil)`). La app nueva arranca como abierta por el usuario, así que muestra los Ajustes y el aviso flotante tras actualizar.
 - La carpeta temporal se borra siempre, salga bien o mal.
-- Al arrancar, si `updates.justInstalledVersion` coincide con la versión que corre, los Ajustes muestran "Se actualizó a la versión X." en la fila de versión, se registra "Actualizado a la versión X" en el log y se borra la clave.
+- Al arrancar, si `updates.justInstalledVersion` coincide con la versión que corre (`UpdatesTool` entra en estado `.justInstalled(version:)`), los Ajustes siguen mostrando "Se actualizó a la versión X." en la fila de versión, se registra "Actualizado a la versión X" en el log (`updates`) y se borra la clave. Además (pedido por el usuario el 2026-12-12, porque al reiniciarse no se notaba que la app se había actualizado), `AppDelegate.scheduleUpdateToast(version:)` programa un aviso flotante (`ToastPanel`, en `SharedKit`) **0,8 s** después de terminar el arranque:
+  - aparece arriba al centro de la pantalla donde está el cursor (**64 pt** bajo el borde superior de `visibleFrame`; alto 48 pt, ancho hasta 480 pt, mismo fondo `#F2F2F4` y esquinas continuas de 26 pt de `RoundedPanelSurfaceView`), con el texto `"Lurch se actualizó a la versión X"` y el símbolo `checkmark.circle.fill` en `systemGreen`;
+  - no toma el foco (`styleMask [.borderless, .nonactivatingPanel]`, `canBecomeKey = false`, `canBecomeMain = false`) ni recibe clics (`ignoresMouseEvents = true`);
+  - sale con fundido de **0,2 s**, permanece **4 s** y se va con fundido de **0,3 s** (sin fundidos si está activo "Reducir movimiento"), y VoiceOver lo anuncia (`NSAccessibility.post` con `.announcementRequested` y prioridad alta);
+  - registra `"Aviso de actualización mostrado: X"` en el log, categoría `updates`.
 - Todo lo que sale del hilo principal (descarga, `Process`, Security) usa cierres `@Sendable` o `async`/`await`; nada de `DispatchWorkItem` creado en una clase `@MainActor` (en la fase 10 eso cerraba la app al arrancar).
 
 ### 17.5 Interfaz
@@ -633,7 +645,7 @@ Hasta la fase 11, actualizar exigía clonar el repositorio y correr `./scripts/i
    | Disponible | "Hay una versión nueva: X." y debajo un botón pequeño "Ver novedades…" que abre `html_url` en el navegador | **"Instalar y reiniciar"** |
    | Instalando | "Descargando…", "Verificando…", "Instalando…" según el paso | desactivado |
    | Error | El mensaje del error (17.4) o "No se pudo conectar con GitHub. Revisa tu conexión." | "Reintentar" (y "Abrir Gestión de apps…" si corresponde) |
-   | Recién actualizada | "Se actualizó a la versión X." | "Buscar ahora" |
+   | Recién actualizada | "Se actualizó a la versión X." (además del aviso flotante de 17.4) | "Buscar ahora" |
 - **Menú de la barra:** si hay una versión nueva, aparece arriba de todo el ítem **"Actualizar a la versión X…"** seguido de un separador; abre los Ajustes (donde está "Instalar y reiniciar"). Sin novedades, el menú queda como en 16.1.
 - `UpdatesTool` avisa sus cambios con `onStateChange: (UpdateState) -> Void`. `AppDelegate` lo reenvía a los Ajustes y al ícono de la barra. Las herramientas no se conocen entre sí.
 
@@ -645,7 +657,8 @@ Hasta la fase 11, actualizar exigía clonar el repositorio y correr `./scripts/i
 ### 17.7 Pruebas sin GitHub
 - `--update-feed <url>`: usa esa URL en vez de la API de GitHub. Acepta `file://` (un JSON con el formato de la API cuyo `browser_download_url` también puede ser `file://`), para que QA pruebe todo el flujo sin red.
 - `--install-update`: al arrancar revisa enseguida (sin esperar 10 s ni mirar la última fecha) y, si hay una versión nueva, la instala sin esperar el clic. Solo para pruebas.
-- Ninguno de los dos cambia ajustes guardados, salvo `updates.justInstalledVersion` y `updates.lastSuccessfulCheck`, que son parte del flujo.
+- `--test-update-toast <versión>`: muestra el aviso flotante de actualización (`ToastPanel`) con esa versión 0,8 s después de terminar el arranque, sin leer ni cambiar el estado del actualizador ni `updates.justInstalledVersion` (`open build/Lurch.app --args --test-update-toast 1.2.8`). Solo para pruebas.
+- Ninguno cambia ajustes guardados, salvo `updates.justInstalledVersion` y `updates.lastSuccessfulCheck` cuando se prueba la revisión o instalación con `--update-feed` / `--install-update`.
 
 ### 17.8 Publicar una versión (`scripts/release.sh`)
 Lo ejecuta solo el dueño del repositorio (los agentes tienen prohibido ejecutarlo). Uso: `./scripts/release.sh`, sin argumentos; la versión sale de `Resources/Info.plist`.
